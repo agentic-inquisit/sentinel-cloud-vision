@@ -139,6 +139,8 @@
             width: 100%;
         }
     </style>
+    <!-- Backend URLs, written at container start from env (web/40-sentinel-config.sh) -->
+    <script src="config.js"></script>
 </head>
 
 <body>
@@ -306,10 +308,23 @@
             <div>
                 <div
                     style="display: flex; justify-content: flex-end; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
-                    <a href="http://localhost:8001/admin" target="_blank" class="nova-card1"
+                    <a id="admin-link" href="#" target="_blank" rel="noopener" class="nova-card1"
                         style="text-decoration: none; padding: 8px 12px;">Admin
                         Console</a>
                 </div>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.85rem;">
+                <input id="auth-username" placeholder="Username" autocomplete="username"
+                    style="width: 100%; background: var(--card-bg); color: var(--foreground); border: 1px solid var(--card-border); padding: 6px; border-radius: 3px; box-sizing: border-box; font-size: 0.85rem;">
+                <input id="auth-email" type="email" placeholder="Email (sign up only)" autocomplete="email"
+                    style="width: 100%; background: var(--card-bg); color: var(--foreground); border: 1px solid var(--card-border); padding: 6px; border-radius: 3px; box-sizing: border-box; font-size: 0.85rem;">
+                <input id="auth-password" type="password" placeholder="Password" autocomplete="current-password"
+                    style="width: 100%; background: var(--card-bg); color: var(--foreground); border: 1px solid var(--card-border); padding: 6px; border-radius: 3px; box-sizing: border-box; font-size: 0.85rem;">
+                <div style="display: flex; gap: 0.5rem;">
+                    <button id="login-btn" class="nova-card1" style="padding: 8px 12px;">Login</button>
+                    <button id="signup-btn" class="nova-card1" style="padding: 8px 12px;">Sign up</button>
+                </div>
+                <div id="auth-status" style="font-size: 0.75rem; color: var(--dark-gray);">Not signed in</div>
             </div>
             </section>
 
@@ -340,6 +355,65 @@
     </div>
 
     <script>
+        // Backend URLs (config.js); localhost defaults for opening the file directly
+        const CFG = Object.assign({
+            userApi: 'http://localhost:8000',
+            visionApi: 'http://localhost:8001',
+            adminUrl: 'http://localhost:8002/docs'
+        }, window.SENTINEL_CONFIG || {});
+        document.getElementById('admin-link').href = CFG.adminUrl;
+
+        // Auth: token kept in memory only (gone on reload, never in storage)
+        let authToken = null;
+        const authStatus = document.getElementById('auth-status');
+
+        function authHeaders(extra = {}) {
+            return authToken ? { ...extra, Authorization: `Bearer ${authToken}` } : extra;
+        }
+
+        async function errorDetail(res) {
+            try {
+                const d = await res.json();
+                return typeof d.detail === 'string' ? d.detail : JSON.stringify(d.detail);
+            } catch (e) {
+                return `HTTP ${res.status}`;
+            }
+        }
+
+        function setAuthStatus(text, color) {
+            authStatus.textContent = text;
+            authStatus.style.color = color;
+        }
+
+        async function authenticate(path, body) {
+            try {
+                const res = await fetch(`${CFG.userApi}${path}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                if (!res.ok) {
+                    setAuthStatus(`Sign-in failed: ${await errorDetail(res)}`, '#ef4444');
+                    return;
+                }
+                authToken = (await res.json()).access_token;
+                document.getElementById('auth-password').value = '';
+                setAuthStatus(`Signed in as ${body.username}`, '#10b981');
+            } catch (e) {
+                setAuthStatus('Sign-in failed: cannot reach the user service', '#ef4444');
+            }
+        }
+
+        document.getElementById('login-btn').addEventListener('click', () => authenticate('/auth/login', {
+            username: document.getElementById('auth-username').value.trim(),
+            password: document.getElementById('auth-password').value
+        }));
+        document.getElementById('signup-btn').addEventListener('click', () => authenticate('/auth/signup', {
+            username: document.getElementById('auth-username').value.trim(),
+            password: document.getElementById('auth-password').value,
+            email: document.getElementById('auth-email').value.trim()
+        }));
+
         // Camera activation
         const stopCameraBtn = document.getElementById('stop-camera-btn');
         const selectFileBtn = document.getElementById('select-file-btn');
@@ -404,7 +478,7 @@
                 // Start polling vision module
                 detectionInterval = setInterval(async () => {
                     try {
-                        const res = await fetch('http://localhost:8001/detect');
+                        const res = await fetch(`${CFG.visionApi}/detect`);
                         const data = await res.json();
 
                         if (data.detections) {
@@ -496,7 +570,7 @@
 
         setInterval(async () => {
             try {
-                const res = await fetch('http://localhost:8001/', { method: 'GET' });
+                const res = await fetch(`${CFG.visionApi}/`, { method: 'GET' });
                 if (res.ok) {
                     connLight.style.background = successColor;
                     connLight.style.boxShadow = `0 0 5px ${successColor}`;
@@ -555,13 +629,14 @@
             statusLabel.style.display = 'block';
 
             try {
-                const response = await fetch('http://localhost:8000/generate-video', {
+                const response = await fetch(`${CFG.userApi}/generate-video`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: authHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({ prompt: prompt })
                 });
 
-                if (!response.ok) throw new Error('Generation failed');
+                if (response.status === 401) throw new Error('SIGN IN FIRST');
+                if (!response.ok) throw new Error(`ERROR: ${await errorDetail(response)}`);
 
                 const blob = await response.blob();
                 const videoUrl = URL.createObjectURL(blob);
@@ -572,7 +647,8 @@
                 videoElement.play();
             } catch (error) {
                 console.error(error);
-                statusLabel.innerText = 'ERROR';
+                statusLabel.innerText = error.message.startsWith('SIGN IN') || error.message.startsWith('ERROR')
+                    ? error.message : 'ERROR: cannot reach the user service';
             } finally {
                 btn.disabled = false;
             }
@@ -604,7 +680,7 @@
                 statusDiv.style.color = 'var(--accent)'
 
                 try {
-                    const res = await fetch('http://localhost:8001/finetune', {
+                    const res = await fetch(`${CFG.visionApi}/finetune`, {
                         method: 'POST',
                         body: formData
                     });
@@ -678,16 +754,18 @@
                 resultDiv.style.color = 'var(--accent)'
 
                 try {
-                    const res = await fetch('http://localhost:8000/preprocess', {
+                    const res = await fetch(`${CFG.userApi}/preprocess`, {
                         method: 'POST',
+                        headers: authHeaders(),
                         body: formData
                     });
-                    const data = await res.json();
 
-                    if (data.status === 'error') {
-                        resultDiv.textContent = "[ ERROR: " + data.message + " ]";
+                    if (!res.ok) {
+                        resultDiv.textContent = res.status === 401
+                            ? "[ SIGN IN FIRST ]" : "[ ERROR: " + await errorDetail(res) + " ]";
                         resultDiv.style.color = '#ef4444';
                     } else {
+                        const data = await res.json();
                         resultDiv.innerHTML = `[ COMPLETE ]<br>
                         Dimensions: ${data.original_dimensions.width}x${data.original_dimensions.height}<br>
                         Aspect Ratio: ${data.original_dimensions.aspect_ratio.toFixed(2)}<br>
