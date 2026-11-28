@@ -1,0 +1,24 @@
+# Rendered by the nginx image at start-up (envsubst on defined env vars only,
+# so nginx's own $uri etc. are left alone). PORT: 80 in compose, 8080 on Cloud Run.
+server {
+    listen ${PORT};
+    server_name _;
+    root /usr/share/nginx/html;
+    server_tokens off;
+
+    # add_header in a location replaces the server-level set, so repeat them.
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy no-referrer always;
+
+    location = /config.js {
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options DENY always;
+        add_header Referrer-Policy no-referrer always;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
