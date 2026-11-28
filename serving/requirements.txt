@@ -1,0 +1,12 @@
+# user_app, admin_app, migrate and create_admin. Only what these import.
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+SQLAlchemy==2.0.36
+psycopg[binary]==3.2.3
+bcrypt==4.2.1
+PyJWT==2.10.1
+prometheus-client==0.21.1
+numpy==2.2.1
+opencv-python-headless==4.10.0.84
+pillow==11.1.0
