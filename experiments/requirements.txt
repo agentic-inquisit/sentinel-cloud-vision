@@ -1,0 +1,22 @@
+# experiments/: JAX/Flax fine-tuning (jax_train), model cache, A/B tests, K-fold validation.
+# Python 3.11. Versions are the ones the tests ran on.
+#
+#   pip install -r experiments/requirements.txt
+#
+# CPU by default. For an NVIDIA GPU replace the jax line with
+#   jax[cuda12]==0.4.20      (same jaxlib version, CUDA 12 wheels)
+# and check with: python -c "import jax; print(jax.devices())"
+
+jax[cpu]==0.4.20
+jaxlib==0.4.20
+flax==0.7.4
+optax==0.1.7
+chex==0.1.86
+orbax-checkpoint==0.4.4
+ml-dtypes==0.2.0
+numpy==1.26.4
+scipy==1.11.4                    # newer scipy breaks jax 0.4.20
+opencv-python-headless==4.9.0.80
+msgpack==1.2.4
+
+pytest==8.3.4                    # tests/test_jax_finetune.py
