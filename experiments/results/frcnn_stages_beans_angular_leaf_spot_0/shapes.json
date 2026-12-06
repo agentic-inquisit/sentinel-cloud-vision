@@ -1,0 +1,146 @@
+{
+ "input image": {
+  "shape": "3×500×500",
+  "note": "RGB float in [0, 1]"
+ },
+ "normalised": {
+  "shape": "3×500×500",
+  "note": "(x − ImageNet mean) / std"
+ },
+ "resized": {
+  "shape": "3×800×800",
+  "note": "short side → 800, long side ≤ 1333"
+ },
+ "padded batch": {
+  "shape": "1×3×800×800",
+  "note": "padded to /32; real area 800×800"
+ },
+ "stem (conv7×7/2 + maxpool)": {
+  "shape": "1×64×200×200",
+  "note": "stride 4"
+ },
+ "C2": {
+  "shape": "1×256×200×200",
+  "note": "stride 4"
+ },
+ "C3": {
+  "shape": "1×512×100×100",
+  "note": "stride 8"
+ },
+ "C4": {
+  "shape": "1×1024×50×50",
+  "note": "stride 16"
+ },
+ "C5": {
+  "shape": "1×2048×25×25",
+  "note": "stride 32"
+ },
+ "P2": {
+  "shape": "1×256×200×200",
+  "note": "256 channels after lateral + top-down + 3×3"
+ },
+ "P3": {
+  "shape": "1×256×100×100",
+  "note": "256 channels after lateral + top-down + 3×3"
+ },
+ "P4": {
+  "shape": "1×256×50×50",
+  "note": "256 channels after lateral + top-down + 3×3"
+ },
+ "P5": {
+  "shape": "1×256×25×25",
+  "note": "256 channels after lateral + top-down + 3×3"
+ },
+ "P6": {
+  "shape": "1×256×13×13",
+  "note": "256 channels after lateral + top-down + 3×3"
+ },
+ "anchors": {
+  "shape": "159882×4",
+  "note": "120000 + 30000 + 7500 + 1875 + 507 per level"
+ },
+ "RPN objectness P2": {
+  "shape": "1×3×200×200",
+  "note": "3 anchors per location"
+ },
+ "RPN deltas P2": {
+  "shape": "1×12×200×200",
+  "note": "4 deltas × 3 anchors"
+ },
+ "RPN objectness P3": {
+  "shape": "1×3×100×100",
+  "note": "3 anchors per location"
+ },
+ "RPN deltas P3": {
+  "shape": "1×12×100×100",
+  "note": "4 deltas × 3 anchors"
+ },
+ "RPN objectness P4": {
+  "shape": "1×3×50×50",
+  "note": "3 anchors per location"
+ },
+ "RPN deltas P4": {
+  "shape": "1×12×50×50",
+  "note": "4 deltas × 3 anchors"
+ },
+ "RPN objectness P5": {
+  "shape": "1×3×25×25",
+  "note": "3 anchors per location"
+ },
+ "RPN deltas P5": {
+  "shape": "1×12×25×25",
+  "note": "4 deltas × 3 anchors"
+ },
+ "RPN objectness P6": {
+  "shape": "1×3×13×13",
+  "note": "3 anchors per location"
+ },
+ "RPN deltas P6": {
+  "shape": "1×12×13×13",
+  "note": "4 deltas × 3 anchors"
+ },
+ "proposals after RPN NMS": {
+  "shape": "1000×4",
+  "note": "NMS IoU 0.7, keep 1000"
+ },
+ "pre-NMS candidates": {
+  "shape": "4507×4",
+  "note": "top 1000 per level"
+ },
+ "RoI Align output": {
+  "shape": "1000×256×7×7",
+  "note": "7×7 bins, bilinear, sampling ratio 2"
+ },
+ "flatten": {
+  "shape": "1000×12544",
+  "note": "256·7·7 = 12,544"
+ },
+ "fc6": {
+  "shape": "1000×1024",
+  "note": "ReLU"
+ },
+ "fc7": {
+  "shape": "1000×1024",
+  "note": "ReLU"
+ },
+ "class logits": {
+  "shape": "1000×91",
+  "note": "91 incl. background"
+ },
+ "box deltas": {
+  "shape": "1000×364",
+  "note": "class-specific (4 per class)"
+ },
+ "candidates (score > 0.05)": {
+  "shape": "67×4",
+  "note": "class-specific boxes"
+ },
+ "after per-class NMS + top-k": {
+  "shape": "11×4",
+  "note": "IoU 0.5, keep ≤ 100"
+ },
+ "final (original scale)": {
+  "shape": "11×4",
+  "note": "displayed if score ≥ 0.5"
+ }
+}
