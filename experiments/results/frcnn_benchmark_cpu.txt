@@ -1,0 +1,23 @@
+# frcnn_benchmark.py output | 2026-12-06 16:14Z | Intel(R) Core(TM) i5-9300H CPU @ 2.40GHz | 8 logical CPUs | 7 GB RAM
+# cmd: python experiments/results/frcnn_benchmark.py data/beans/test/angular_leaf_spot/0.jpg
+torch 2.15.0+cpu threads 4 mkldnn True avx2 AVX2
+params total 41.76M | backbone body 23.45M fpn 3.34M rpn 0.59M roi_heads 14.36M
+weights fp32 159 MiB; RSS after load 670 MiB (python+torch 341)
+
+[bean 500x500 -> 800x800] total 268.8 GFLOP (= 134.4 GMAC)
+   FasterRCNN.backbone.body            104.3 GFLOP
+   FasterRCNN.backbone                 176.8 GFLOP
+   FasterRCNN.backbone.fpn              72.5 GFLOP
+   FasterRCNN.rpn                       63.3 GFLOP
+   FasterRCNN.roi_heads                 28.7 GFLOP
+   latency s: 2.28, 2.10, 2.19  -> median 2.19s, 123 GFLOP/s achieved
+   peak RSS so far 938 MiB
+
+[worst-case 1333x800] total 432.0 GFLOP (= 216.0 GMAC)
+   FasterRCNN.backbone.body            175.2 GFLOP
+   FasterRCNN.backbone                 297.0 GFLOP
+   FasterRCNN.backbone.fpn             121.8 GFLOP
+   FasterRCNN.rpn                      106.3 GFLOP
+   FasterRCNN.roi_heads                 28.7 GFLOP
+   latency s: 3.77, 3.68, 3.47  -> median 3.68s, 118 GFLOP/s achieved
+   peak RSS so far 1191 MiB
