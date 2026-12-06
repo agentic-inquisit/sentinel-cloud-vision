@@ -2,6 +2,45 @@
 
 > **Real-Time Cloud-AI Streaming Engine**: An end-to-end, cloud-native streaming platform for high-frequency visual data ingestion with low-latency AI inference. Built for scale with JAX/XLA optimization achieving **30%+ throughput increase**.
 
+### 🆕 Recent update: experiments
+
+**Inside the detector, stage by stage.** We ran a real bean-leaf photo (the
+[beans](https://huggingface.co/datasets/AI-Lab-Makerere/beans) dataset) through
+the Faster R-CNN detector (ResNet-50 + FPN) one stage at a time and saved what
+the image looks like at each step: input, backbone, FPN, region proposals,
+RoI Align, box head and post-processing. The staged run produces exactly the
+same 11 boxes as the normal one-call model.
+
+![FPN stage: backbone maps C2–C5 (top), FPN outputs P2–P6 (middle), overlaid on the leaf (bottom)](experiments/results/frcnn_stages_beans_angular_leaf_spot_0/03_fpn.png)
+
+*The Feature Pyramid Network (FPN) passes high-level meaning from the deepest
+backbone layer (C5) back down to the detailed layers. C2 responds to texture
+everywhere, while P2–P6 light up on the leaf itself. That is what lets the
+detector find both small and large objects.*
+
+**What it costs on a laptop CPU** (Intel i5-9300H, 4 threads):
+
+| Input | Compute | Latency (median) | Memory |
+|---|---|---|---|
+| 500×500 photo (resized to 800×800) | 269 GFLOP | 2.19 s | 938 MiB peak |
+| Largest input (1333×800) | 432 GFLOP | 3.68 s | 1.19 GiB peak |
+
+The model has 41.8 M parameters (159 MiB of fp32 weights). Two thirds of the
+compute goes to the backbone and FPN, which is why a GPU node pool serves
+detection in the cloud.
+
+**Fine-tuning in JAX/Flax.** An ImageNet-pretrained ResNet-18 was ported to
+Flax and checked against the PyTorch original: logits match to within 7e-6.
+Fine-tuned on 90 bean-leaf photos, it reaches **78% accuracy on the 128
+held-out test images**, where guessing would give 33% across the 3 classes.
+Each run is saved as a versioned checkpoint that can be promoted or rolled
+back.
+
+Code and outputs: [`experiments/`](experiments/)
+([`frcnn_stages.py`](experiments/frcnn_stages.py),
+[`jax_train.py`](experiments/jax_train.py),
+[results](experiments/results/)).
+
 ![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue)
 ![TensorFlow](https://img.shields.io/badge/TensorFlow-2.12+-orange)
 ![JAX](https://img.shields.io/badge/JAX%2FFlax-Latest-purple)
