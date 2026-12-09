@@ -17,6 +17,7 @@ as three services that each load one model group.
 | `sentinel-nlp` | `siglip2` | `POST /v1/vision-text/match` | `google/siglip2-base-patch16-224` |
 | | `bert` | `POST /v1/text/fill-mask` | `google-bert/bert-base-uncased` |
 | `sentinel-timeseries` | `tcn-segmenter`, `tcn-sequence` | `POST /v1/timeseries/{model}` | your checkpoints |
+| `gpt-2-summary` | `gpt-2`, `gpt-2-text` | `POST /v1/summary/{model}` | weights local |
 
 Every service also serves `GET /v1/models` (status of all models) and
 `GET /healthz` (public, no key). Interactive docs are at `/docs` on each service.
