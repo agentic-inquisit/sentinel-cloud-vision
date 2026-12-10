@@ -38,7 +38,8 @@ back.
 
 Code and outputs: [`experiments/`](experiments/)
 ([`frcnn_stages.py`](experiments/frcnn_stages.py),
-[`jax_train.py`](experiments/jax_train.py),
+[`jax_train.py`](experiments/jax_train.py), 
+[frcnn_stages](experiments/results/frcnn_stages_beans_angular_leaf_spot_0/), 
 [results](experiments/results/)).
 
 ![Python 3.11](https://img.shields.io/badge/python-3.11-blue)
