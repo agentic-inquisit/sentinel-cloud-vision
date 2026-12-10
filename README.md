@@ -1,10 +1,10 @@
 # Sentinel Cloud Vision
 
-> **Real-Time Cloud-AI Streaming Engine**: An end-to-end, cloud-native streaming platform for high-frequency visual data ingestion with low-latency AI inference. Built for scale with JAX/XLA optimization achieving **30%+ throughput increase**.
+> **Cloud vision platform for high-throughput inference on frame streams from remote devices over gRPC.** Cameras stream frames over gRPC to a Cloud Run ingest service; detection models run on GKE. A user app, an admin app and a dashboard sit on top, backed by Cloud SQL.
 
-### 🆕 Recent update: experiments
+### Recent update: experiments
 
-**Inside the detector, stage by stage.** We ran a real bean-leaf photo (the
+**Inside the detector, stage by stage.** We ran a bean-leaf photo (the
 [beans](https://huggingface.co/datasets/AI-Lab-Makerere/beans) dataset) through
 the Faster R-CNN detector (ResNet-50 + FPN) one stage at a time and saved what
 the image looks like at each step: input, backbone, FPN, region proposals,
@@ -41,18 +41,84 @@ Code and outputs: [`experiments/`](experiments/)
 [`jax_train.py`](experiments/jax_train.py),
 [results](experiments/results/)).
 
-![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue)
-![TensorFlow](https://img.shields.io/badge/TensorFlow-2.12+-orange)
-![JAX](https://img.shields.io/badge/JAX%2FFlax-Latest-purple)
+![Python 3.11](https://img.shields.io/badge/python-3.11-blue)
+![JAX/Flax](https://img.shields.io/badge/JAX%2FFlax-0.4-purple)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.5-orange)
+![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-green)
+
+---
+
+## Progress
+
+| Area | State |
+|---|---|
+| User app, admin app, Postgres schema and migrations | Built; runs locally with Docker Compose |
+| Dashboard (`web/`) | Built; some buttons still need backend routes |
+| Model server (`cloud/model_server/`) | Built; **pre-staging on Cloud Run** until the GKE cluster exists |
+| gRPC ingest and detector services (`streaming/`, `proto/`) | Code and stubs written; no container image or GKE manifests yet |
+| Terraform (`infra/`) | Model server, serving apps, Cloud SQL and secrets on Cloud Run. GKE, VPC and the Gateway are not written yet |
+| Experiments (`experiments/`) | Faster R-CNN stage visualiser and JAX/Flax fine-tuning (see above) |
+| Camera edge agent and device enrolment | Not started |
+| CI | Not started |
+
+**Target vs. today.** In production, Cloud Run handles only ingest requests and
+the models run on a GKE GPU pool behind an internal Gateway. Until that cluster
+is built, `infra/main.tf` deploys the model server to Cloud Run as a pre-staging
+environment. The same image moves to GKE unchanged.
+
+---
+
+## Key features
+
+● built · ◐ experiment · ○ planned
+
+### Performance
+- ◐ **Measured CPU cost of Faster R-CNN** (ResNet-50 + FPN): 269 GFLOP, 2.19 s
+  median, 938 MiB peak for an 800×800 input on an i5-9300H (see above)
+- ◐ **XLA-compiled training and serving** in JAX: `jax.jit` steps on fixed,
+  padded batch shapes, so each step compiles once
+- ○ GPU latency and throughput targets, to be measured on the GKE GPU pool
+
+### Training
+- ◐ **JAX/Flax ResNet-18 fine-tuning** from ImageNet weights: 78% on held-out
+  bean-leaf images (33% chance)
+- ◐ **Data parallel** across all local JAX devices; XLA inserts the gradient all-reduce
+- ◐ **Versioned checkpoints** (msgpack, never overwritten) with promote and rollback
+- ○ Training from the dashboard (the Train panel has no backend route yet)
+
+### Inference
+- ● **Object detection**: Faster R-CNN ResNet-50 + FPN (`edge/vision_module.py`,
+  detector v1) and YOLOv8n (model server, detector v2)
+- ● **Model server**: ResNet-18/50, YOLOv8n, SigLIP 2, BERT and TCN behind API keys
+- ● **Input sources**: webcam and mobile WebSocket (`/mobile-stream`) on the vision module
+- ● **Frame backpressure** in ingest: keeps only the newest frame per stream
+- ○ RTSP camera input through the edge agent
+
+### Deployment
+- ● **Cloud Run**: user app, admin app, dashboard, migrate job; model server as pre-staging
+- ● **Docker Compose** for the whole local stack
+- ○ **GKE GPU pool** for the models, behind an internal Gateway with header routing
+- ○ TFLite/ONNX export and quantization for mobile and edge devices
+
+### Data pipeline
+- ● **gRPC ingest** (`StreamFrames`, `SubmitImage`) replaces the earlier Kafka feed
+- ● **Postgres** (Cloud SQL) for users, roles and the audit log
+- ○ **Pub/Sub → BigQuery** for detections, Firestore for live dashboard events
+  (replaces the earlier Spark batch path)
+
+### Monitoring
+- ● **Prometheus metrics** on the vision module and the admin app
+- ● **System stats and audit log** in the admin app
+- ○ `/metrics` on the user app and model server
 
 ---
 
 ![GCP deployment architecture: Cloud Run gRPC ingestion → VPC → GKE inference](assets/gcp-architecture.svg)
 
-## 📷 Camera Ingestion Pipeline (Nodes Plan)
+## Camera ingestion pipeline (target)
 
-Target path for live camera video. The gRPC contracts and services are written
-(`proto/`, `streaming/`).
+The gRPC contracts and both services are written (`proto/`, `streaming/`). The
+edge agent and the GKE deployment are next.
 
 ```
 Hikvision DS-2CD2043G2-I (4 MP, PoE)
@@ -60,563 +126,169 @@ Hikvision DS-2CD2043G2-I (4 MP, PoE)
    │   main stream: rtsp://<user>:<pass>@<cam-ip>:554/Streaming/Channels/101
    │   sub-stream:  rtsp://<user>:<pass>@<cam-ip>:554/Streaming/Channels/102   ← used for inference
    ▼
-Edge agent (small box or PC on site)
+Edge agent (small box or PC on site)                                   
    decode the sub-stream → sample N fps → motion filter → JPEG
    │ gRPC StreamFrames over TLS, device token; reconnects before 60 min
    ▼
-Cloud Run: ingest            ← public edge, scales on demand
+Cloud Run: ingest  (streaming/ingest_server.py)                       
    auth, validate, backpressure, preprocess (downscale to model size)
    │ unary Detect + routing headers, over Direct VPC egress + an ID token
    ▼
-GKE: internal Gateway ──► detector-v1 / detector-v2 (GPU pool)
+GKE: internal Gateway ──► detector v1 (Faster R-CNN) / v2 (YOLOv8n)   
+     (streaming/inference_server.py, GPU pool)                        
 ```
+
+The ingest service sets the routing headers (`x-sentinel-model`,
+`x-sentinel-model-version`, `x-sentinel-device-class`) itself and drops any that
+a client sends; see `streaming/routing.py`.
 
 ---
 
-## 🚀 Quick Start
+## Quick start (local)
 
-### Cloud Server
+Needs Docker with Compose. Create `.env` in the repo root with:
+
 ```bash
-# Install dependencies
-pip install -r requirements.txt
-
-# Start inference server
-python serving/main.py          # Port 8000
-python edge/vision_module.py    # Port 8001
-
-# Test endpoints
-curl -X POST http://localhost:8000/jax-inference -F "file=@image.jpg"
-curl http://localhost:8001/detect
+POSTGRES_PASSWORD=...
+USER_JWT_SECRET=...      # at least 32 characters
+ADMIN_JWT_SECRET=...     # at least 32 characters, different from the user secret
 ```
 
-### Mobile Deployment
 ```bash
-# Export for on-device inference
-python -c "from edge.optimized_inference import OptimizedVisionInference; \
-engine.export_to_tflite('model.tflite'); \
-engine.export_to_onnx('model.onnx')"
+docker compose up --build
 
-# Result: 3-10MB quantized models ready for Android/iOS
+# create the first admin (once)
+ADMIN_PASSWORD=... docker compose run --rm -e ADMIN_PASSWORD admin-app \
+    python -m serving.create_admin admin admin@example.com
 ```
+
+| Service | URL | What it is |
+|---|---|---|
+| `web` | http://localhost | Dashboard (nginx) |
+| `user-app` | http://localhost:8000/docs | Sign-up, login and user features |
+| `admin-app` | http://127.0.0.1:8002/docs | Admin API, bound to localhost only |
+| `vision-module` | http://localhost:8001 | Faster R-CNN detector (edge) |
+| `prometheus` | http://localhost:9090 | Metrics |
+| `postgres` | internal | Cloud SQL in the cloud; `migrate` runs once before the apps start |
 
 ---
 
-## 🎯 Key Features
+## Architecture
 
-### 🔥 Performance
-- **30%+ throughput increase** via XLA graph optimization
-- **8-10ms latency** per inference (cloud)
-- **20-40ms latency** on mobile (no cloud round-trip)
-- **10x speedup** for batch inference (32 images: 160ms total = 5ms each)
+| Component | Code | Image | Runs on |
+|---|---|---|---|
+| User app | `serving/user_app.py` | `serving/Dockerfile` (`APP=user_app`) | Cloud Run `user-app` |
+| Admin app | `serving/admin_app.py` | `serving/Dockerfile` (`APP=admin_app`) | Cloud Run `admin-app` (private, IAM only) |
+| DB migrations | `serving/migrate.py`, `migrations/` | `serving/Dockerfile` | Cloud Run job `sentinel-migrate` |
+| Dashboard | `web/` | `web/Dockerfile` | Cloud Run `web` |
+| Model server | `cloud/model_server/` | `cloud/model_server/Dockerfile` | Cloud Run per `MODEL_GROUP` (pre-staging) → GKE |
+| Ingest | `streaming/ingest_server.py` | not built yet | Cloud Run |
+| Detectors | `streaming/inference_server.py` | not built yet | GKE GPU pool |
+| Vision module | `edge/vision_module.py` | `edge/Dockerfile` | Local / on-site only |
+| Database | `models.py` | — | Cloud SQL Postgres `sentinel-pg` |
 
-### 🎓 Training
-- **JAX/Flax CNN** with automatic differentiation
-- **Fine-tuning pipeline** for custom object detection
-- **Interactive training** with metrics tracking
-- **Model persistence** (PyTorch .pth format)
-
-### 🔍 Inference
-- **Real-time object detection** (FasterRCNN ResNet50+FPN)
-- **Multi-source input** (webcam, mobile, RTSP streams)
-- **Batched inference** for maximum throughput
-- **Streaming optimization** with frame buffering
-
-### 📊 Optimization
-| Technique | Speedup | Impact |
-|-----------|---------|--------|
-| JIT Compilation | 15-20% | Python overhead elimination |
-| Operator Fusion | 20-30% | Fewer memory transfers |
-| Batching (vmap) | 3-6x | GPU utilization |
-| Memory Transfer | 2-3x | Single PCIe transfer |
-| Total | **30-40%** | **Production-ready latency** |
-
-### 📱 Deployment
-- **TFLite export** - Mobile/Edge (Android, iOS, Coral)
-- **ONNX export** - Cross-platform (Windows, Linux, macOS)
-- **Quantization** - 50-75% model size reduction
-- **Hardware acceleration** - GPU/TPU/EdgeTPU support
-
-### 🔄 Data Pipeline
-- **Kafka streaming** - Raw visual feed ingestion
-- **Spark inference** - Distributed batch processing
-- **RAG orchestration** - Event search with embeddings
-- **SQLite persistence** - Fine-tuning history tracking
-
-### 📈 Monitoring
-- **Prometheus metrics** - Request/latency tracking
-- **Performance stats** - Real-time dashboard
-- **Optimization tracking** - Memory transfer reduction
+The user and admin apps share one image and sign tokens with separate secrets,
+so a user token never works on the admin app.
 
 ---
 
-## 📦 Architecture
-
-```
-┌─────────────────────────────────────────────────────────┐
-│                    CLIENT LAYER                         │
-│         Web Browser / Mobile App / API Client           │
-└────────────────────┬────────────────────────────────────┘
-                     │
-        ┌────────────┼────────────┐
-        │            │            │
-┌───────▼──────┐ ┌──▼────────┐ ┌─▼───────────┐
-│   /jax-inf   │ │ /detect   │ │  /finetune  │
-│   /preprocess│ │ /admin    │ │ /download   │
-│   /chat      │ │           │ │             │
-│   /metrics   │ │           │ │             │
-└───────┬──────┘ └──┬────────┘ └─┬───────────┘
-        │           │            │
-   [SERVING LAYER]  [EDGE LAYER] [TRAINING]
-     :8000         :8001        
-        │           │            │
-        └─────────┬─────────────┘
-                  │
-        ┌─────────▼──────────────┐
-        │   JAX/XLA OPTIMIZATION │
-        │  • JIT Compilation    │
-        │  • Operator Fusion    │
-        │  • Memory Batching    │
-        │  • LLVM IR Generation │
-        └─────────┬──────────────┘
-                  │
-      ┌───────────┴────────────────┐
-      │                            │
- [GPU/CPU]                   [MODEL EXPORT]
-  8-10ms                    ↓
-                    ┌──────────────┐
-                    │  TFLite      │
-                    │  ONNX        │
-                    │  (3-10MB)    │
-                    └──────┬───────┘
-                           │
-              ┌────────────┴────────────┐
-              │                        │
-         [MOBILE]              [CROSS-PLATFORM]
-      Android/iOS         Windows/Linux/macOS
-      20-40ms             Platform-optimized
-```
-
----
-
-## 📁 Project Structure
+## Project structure
 
 ```
 sentinel-cloud-vision/
-├── 📄 README.md                    # This file
-├── 📄 requirements.txt             # Dependencies
-├── 🐳 Dockerfile                   # Container image
-├── 🐳 docker-compose.yml           # Multi-container setup
-│
-├── edge/                           # Edge inference & training
-│   ├── optimized_inference.py      # Main inference engine
-│   ├── xla_optimizer.py            # XLA/LLVM optimization
-│   ├── jax_train.py                # JAX CNN training
-│   ├── vision_module.py            # Object detection server
-│   ├── preprocess.py               # Image preprocessing
-│   ├── xla_config.py               # XLA configuration
-│   └── README_xla1.md              # XLA deep dive
-│
-├── serving/                        # API gateway
-│   ├── main.py                     # FastAPI server (8000)
-│   ├── handler.py                  # TorchServe handler
-│   └── config.properties           # Service config
-│
-├── mlops/                          # ML operations
-│   ├── rag_orchestrator.py         # RAG pipeline
-│   ├── embedding_service.py        # CLIP embeddings
-│   └── rag_config.yaml             # RAG configuration
-│
-├── pipeline/                       # Batch processing
-│   └── spark_inference.py          # Spark streaming
-│
-├── monitoring/                     # Observability
-│   └── prometheus.yml              # Metrics config
-│
-├── infra/                          # Infrastructure
-│   └── main.tf                     # Terraform deployment
-│
-├── web/                            # Frontend
-│   ├── index.html                  # Dashboard
-│   └── theme.css                   # Styling
-│
-├── tests/                          # Unit tests
-│   ├── test_jax_inference.py       # Inference tests
-│   └── test_vision_module.py       # Vision tests
-│
-└── docs/                           # Documentation
-    ├── ARCHITECTURE.md             # System design
-    ├── INFERENCE_OPTIMIZATION_DETAILS.md    
-    └── ENDPOINTS_REFERENCE.md
+├── serving/              user_app, admin_app, create_admin, migrate, shared code (common.py)
+├── migrations/           SQL schema
+├── models.py             SQLAlchemy models
+├── web/                  dashboard (nginx); config.js is written at container start
+├── cloud/model_server/   model server: ResNet, YOLOv8, SigLIP 2, BERT, TCN (see its README)
+├── streaming/            gRPC ingest and detector servers, routing contract, generated stubs (gen/)
+├── proto/sentinel/v1/    ingest.proto, inference.proto
+├── edge/                 vision_module (Faster R-CNN), preprocess
+├── experiments/          Faster R-CNN stage visualiser, JAX/Flax fine-tuning, A/B and validation helpers
+├── infra/                Terraform: Cloud Run services, Cloud SQL, Secret Manager, Artifact Registry
+├── monitoring/           prometheus.yml
+├── tests/                serving, streaming, JAX fine-tuning, vision module
+└── docker-compose.yml    local stack
 ```
 
 ---
 
-## 🔌 API Endpoints
+## API
 
-### Training
-```bash
-POST /finetune
-  Input: dataset (image file) + target_object (class name)
-  Output: {model_saved, download_url}
-  Latency: 5-10s (5 training iterations)
-```
+### User app (`:8000`)
+| Method | Path | Auth |
+|---|---|---|
+| `GET` | `/health` | public |
+| `POST` | `/auth/signup`, `/auth/login` | public |
+| `POST` | `/preprocess` | user token. Resizes and pads an image to 224×224 |
+| `POST` | `/generate-video` | user token. Placeholder output for now |
 
-### Inference
-```bash
-POST /jax-inference
-  Input: image file
-  Output: {predictions, confidence}
-  Latency: 8-10ms (with XLA optimization)
+### Admin app (`:8002`)
+| Method | Path | Auth |
+|---|---|---|
+| `GET` | `/health` | public |
+| `POST` | `/auth/admin-login` | public |
+| `GET` | `/users`, `/audit-log`, `/system-stats`, `/metrics` | admin token |
+| `POST` | `/promote` | admin token |
+| `DELETE` | `/users/{username}` | admin token |
 
-GET /detect
-  Output: {detections, latency, frame, source}
-  Latency: 10-15ms (real-time object detection)
-```
+Every admin action is written to the audit log.
 
-### Model Management
-```bash
-GET /download-model/{model_id}
-  Returns: Binary .pth model file
+### Model server
+`/v1/vision/classify`, `/v1/vision/detect`, `/v1/vision-text/match`,
+`/v1/text/fill-mask`, `/v1/timeseries/{model}`, with an API key in `X-API-Key`.
+See [`cloud/model_server/README.md`](cloud/model_server/README.md).
 
-GET /admin/data
-  Returns: Fine-tuning history (JSON array)
-```
-
-### System
-```bash
-GET /metrics
-  Returns: Prometheus metrics (text format)
-
-POST /chat
-  Input: {prompt, model}
-  Output: LLM response (via Ollama)
-```
+### gRPC (`sentinel.v1`)
+- `Ingest.StreamFrames` (bidirectional stream) and `Ingest.SubmitImage`
+- `Inference.Detect` (internal, called by ingest only)
 
 ---
 
-## 🚀 Deployment Options
+## Deploy to GCP
 
-### Option 1: Cloud Server (High Performance)
-```bash
-# Use XLA-optimized inference engine directly
-# Latency: 8-10ms per inference
-# Throughput: 100+ samples/sec
-# Perfect for: Real-time APIs, live streaming
+`infra/` holds the Terraform for the Cloud Run services, Cloud SQL, Secret
+Manager and Artifact Registry. Copy `infra/terraform.tfvars.example` to
+`terraform.tfvars` and fill it in, then follow the deploy steps in
+[`cloud/model_server/README.md`](cloud/model_server/README.md). After
+`terraform apply`, run the `sentinel-migrate` job and `create_admin`.
 
-docker-compose up serving edge
-```
-
-### Option 2: Mobile App (On-Device)
-```bash
-# Export to TFLite + Deploy to app store
-# Latency: 20-40ms per inference
-# No cloud round-trip - always available
-# Perfect for: iOS/Android apps, offline use
-
-python -c "engine.export_to_tflite('model.tflite')"
-# Then bundle with app
-```
-
-### Option 3: Edge Device (Embedded)
-```bash
-# Deploy to Raspberry Pi or Coral EdgeTPU
-# Latency: 5-30ms (with GPU acceleration)
-# Perfect for: IoT, embedded vision, security cameras
-
-pip install pycoral
-python -c "engine.export_to_tflite('model_edgetpu.tflite')"
-```
-
-### Option 4: Batch Processing (Throughput)
-```bash
-# Use Spark pipeline for large-scale inference
-# Throughput: 1000s of images/sec (distributed)
-# Perfect for: Data labeling, archive processing
-
-spark-submit pipeline/spark_inference.py
-```
-
----
-
-## 📊 Performance Benchmarks
-
-### Latency Comparison
-```
-Baseline (unoptimized):     50ms per image
-With JAX/XLA:               30ms per image (40% faster)
-Batch (32 images):          5ms per image (10x faster!)
-Mobile (TFLite):            25ms per image
-EdgeTPU (with GPU):         8ms per image
-```
-
-### Memory Usage
-```
-Model size:
-  Original JAX:             48MB
-  TFLite (float32):         12MB
-  TFLite (quantized):       3MB (93% reduction)
-  ONNX:                     12MB
-
-GPU Memory:
-  Inference only:           2GB
-  With batch (32):          2.5GB
-  Consistent scaling
-```
-
-### Throughput
-```
-Single inference:           100 samples/sec
-Batch (32 images):          200 samples/sec (64x latency reduction)
-Streaming (32 FPS):         100% usage (buffered batching)
-```
-
----
-
-## 🛠️ Configuration
-
-### Environment Variables
-```bash
-# JAX/XLA Configuration
-export JAX_PLATFORM_NAME=gpu          # Use GPU
-export JAX_ENABLE_X64=False           # Use float32
-export XLA_FLAGS="--xla_gpu_strict_conv_layout=true"
-
-# Inference Configuration
-BATCH_SIZE=32                         # Batch size for inference
-DETECTION_THRESHOLD=0.7               # Detection confidence
-MAX_BATCH_LATENCY=50                  # Max buffering time (ms)
-
-# Monitoring
-PROMETHEUS_PORT=9090
-LOG_LEVEL=INFO
-```
-
-### Dependencies
-```
-Core:
-  • JAX 0.4.13+
-  • Flax 0.7+
-  • TensorFlow 2.12+
-  • PyTorch 2.0+
-  • OpenCV 4.7+
-
-Optional (for features):
-  • pycoral (EdgeTPU support)
-  • tf2onnx (ONNX export)
-  • pyspark (Batch processing)
-  • pymilvus (Vector DB)
-  • ollama (LLM integration)
-```
-
----
-
-## 📖 Documentation
-
-| Document | Purpose |
-|----------|---------|
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design & data flows |
-| [INFERENCE_OPTIMIZATION_DETAILS.md](docs/INFERENCE_OPTIMIZATION_DETAILS.md) | 8 optimization techniques explained |
-| [OPTIMIZATION_CODE_REFERENCE.md](docs/OPTIMIZATION_CODE_REFERENCE.md) | Code snippets with line numbers |
-| [XLA_COMPLETION_AND_DEPLOYMENT.md](docs/XLA_COMPLETION_AND_DEPLOYMENT.md) | XLA to deployment guide |
-| [XLA_QUICK_REFERENCE.md](docs/XLA_QUICK_REFERENCE.md) | Quick reference guide |
-| [MOBILE_RUNTIME_REQUIREMENTS.md](docs/MOBILE_RUNTIME_REQUIREMENTS.md) | Runtime setup for mobile |
-| [ENDPOINTS_REFERENCE.md](docs/ENDPOINTS_REFERENCE.md) | API endpoint mapping |
-
----
-
-## 🎯 Example Usage
-
-### Basic Inference
-```python
-from edge.optimized_inference import OptimizedVisionInference
-from edge.jax_train import CNN
-import jax
-
-# Create inference engine
-model = CNN()
-rng = jax.random.PRNGKey(0)
-params = model.init(rng, jnp.ones((1, 224, 224, 3)))
-
-engine = OptimizedVisionInference(
-    model_params=params['params'],
-    model_apply_fn=model.apply,
-    batch_size=32,
-    enable_optimizations=True  # Enable XLA
-)
-
-# Single inference
-result = engine.infer_single(image)
-# Output: {'class_id': 5, 'confidence': 0.98, 'latency': 0.0095, ...}
-
-# Batch inference
-results = engine.infer_batch(images)
-# Output: [{...}, {...}, {...}]
-```
-
-### Fine-tuning
-```python
-from edge.jax_train import run_finetuning
-
-# Train model on custom data
-result = run_finetuning(
-    image_bytes=image_data,
-    target_object="person",
-    steps=5
-)
-
-# Result: {'status': 'success', 'loss': 0.23, 'params': {...}}
-```
-
-### Model Export
-```python
-# Export for mobile
-tflite_path = engine.export_to_tflite(
-    output_path="model.tflite",
-    quantize=True
-)
-
-# Export for cross-platform
-onnx_path = engine.export_to_onnx(
-    output_path="model.onnx"
-)
-```
-
----
-
-## 🧪 Testing
+The admin app has no public access. Reach it with:
 
 ```bash
-# Run unit tests
-pytest tests/
-
-# Run specific tests
-pytest tests/test_jax_inference.py -v
-pytest tests/test_vision_module.py -v
-
-# Run with coverage
-pytest --cov=edge tests/
-
-# Benchmark optimization
-python edge/optimized_inference.py  # Runs benchmark_optimization()
+gcloud run services proxy sentinel-admin-app --region REGION --port 8002
 ```
 
 ---
 
-## 🐳 Docker Deployment
+## Tests
 
-### Build Image
+Tests use real models and data. The first run downloads the weights.
+
 ```bash
-docker build -t sentinel-cloud-vision:latest .
+pytest tests/                    # serving, streaming, JAX fine-tuning, vision module
+pytest cloud/model_server/tests  # model server (about 3 GB of weights)
 ```
 
-### Run Container
-```bash
-docker run -p 8000:8000 -p 8001:8001 \
-  -e JAX_PLATFORM_NAME=gpu \
-  sentinel-cloud-vision:latest
-```
-
-### Docker Compose
-```bash
-docker-compose up -d
-# Services: serving (8000), edge (8001), prometheus, grafana
-```
+`tests/test_jax_finetune.py` needs the packages in `experiments/requirements.txt`.
 
 ---
 
-## 📈 Monitoring & Metrics
+## Next
 
-### Prometheus Metrics
-```
-# Request counts
-vision_request_count{method="GET", endpoint="/detect", status="200"}
-vision_finetune_total
-
-# Latency
-vision_inference_latency_seconds{source="webcam"}
-vision_inference_latency_seconds{source="mobile"}
-
-# Video generation
-video_generation_total{status="success"}
-video_generation_success
-```
-
-### Access Metrics
-```bash
-curl http://localhost:8000/metrics
-```
+- [ ] Container image for the ingest and detector services
+- [ ] GKE cluster with a GPU pool, VPC and internal Gateway in Terraform; move the model server from Cloud Run pre-staging to GKE
+- [ ] Edge agent and device simulator for the camera pipeline
+- [ ] Device enrolment and mTLS for ingest
+- [ ] Results path: Pub/Sub, BigQuery and live dashboard events
+- [ ] Model checkpoints in GCS with a registry
+- [ ] Dashboard calls to the models through a backend route
+- [ ] CI for tests, `terraform validate` and image builds
 
 ---
 
-## 🔐 Security
+## License
 
-- **Authentication**: Token-based login (demo)
-- **HTTPS**: Configure in production
-- **Model Validation**: Input shape checking
-- **Rate Limiting**: Recommended for production
-- **Data Privacy**: On-device inference available
+GPL-3.0. See [LICENSE](LICENSE).
 
----
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create feature branch (`git checkout -b feature/optimization`)
-3. Commit changes (`git commit -am 'Add optimization'`)
-4. Push to branch (`git push origin feature/optimization`)
-5. Submit Pull Request
-
----
-
-## 📝 License
-
-MIT License - see [LICENSE](LICENSE) file for details
-
----
-
-## 🙏 Acknowledgments
-
-- **JAX/Flax Team** - Elegant functional ML framework
-- **XLA Compiler** - Graph optimization & LLVM IR generation
-- **TensorFlow Lite** - Mobile inference runtime
-- **ONNX** - Cross-platform model format
-- **PyTorch Vision** - FasterRCNN pre-trained models
-
----
-
-## 📞 Support
-
-- 📚 **Documentation**: See `docs/` folder
-- 🐛 **Issues**: GitHub Issues (coming soon)
-- 💬 **Discussions**: GitHub Discussions (coming soon)
-- 📧 **Email**: See CONTRIBUTING.md
-
----
-
-## 🚀 Roadmap
-
-- [ ] Distributed training (multi-GPU)
-- [ ] Real-time video streaming (RTMP/HLS)
-- [ ] Advanced model quantization (int4/int2)
-- [ ] Custom operator support for EdgeTPU
-- [ ] Web-based admin dashboard
-- [ ] A/B testing framework
-- [ ] Model versioning & rollback
-- [ ] Automated performance regression testing
-
----
-
-## 📊 Project Stats
-
-```
-Language:        Python
-Lines of Code:   ~5,000+
-Frameworks:      JAX, Flax, FastAPI, PyTorch, TensorFlow
-Performance:     30%+ throughput increase (XLA)
-Latency:         8-10ms (cloud) / 20-40ms (mobile)
-Test Coverage:   ~80%
-```
-
----
-
-**Built with ❤️ for high-performance cloud-native vision inference**
+The YOLOv8 model used by the model server and detector v2 is AGPL-3.0.
