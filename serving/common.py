@@ -170,7 +170,14 @@ class UserExists(Exception):
 
 class UserStore:
     def __init__(self, database_url: str):
-        self.engine = create_engine(database_url, pool_pre_ping=True)
+        # Small pool per instance: Cloud SQL's connection limit is shared by every
+        # instance of every app (see infra/serving.tf).
+        self.engine = create_engine(
+            database_url,
+            pool_pre_ping=True,
+            pool_size=int(os.environ.get("DB_POOL_SIZE", "2")),
+            max_overflow=int(os.environ.get("DB_MAX_OVERFLOW", "3")),
+        )
         self._sessions = sessionmaker(self.engine, expire_on_commit=False)
 
     def check_schema(self) -> None:
