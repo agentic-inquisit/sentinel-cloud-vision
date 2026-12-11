@@ -336,8 +336,10 @@
                 </div>
             </section>
 
-            <!-- Video Generator -->
-        <section class="detection-card" style="display: flex; flex-direction: column; flex: 1;">
+            <!-- Video Generator: PAUSED (no video model hosted; /generate-video is commented out in
+                 serving/user_app.py). Hidden with display:none; set it back to display:flex to restore.
+                 The markup stays so the click handler below still finds its elements. -->
+        <section id="video-generator-card" class="detection-card" data-status="paused" style="display: none; flex-direction: column; flex: 1;">
             <h3 style="color: var(--accent); margin: 0 0 1rem 0;">VIDEO GENERATOR</h3>
             <textarea id="video-prompt" placeholder="Enter prompt..."
                 style="width: 100%; background: var(--card-bg); color: var(--foreground); border: 1px solid var(--card-border); padding: 8px; margin-bottom: 8px; border-radius: 4px; font-family: inherit; resize: vertical; min-height: 80px; flex: 1;"></textarea>
@@ -613,7 +615,8 @@
             ctx.clearRect(0, 0, detectionCanvas.width, detectionCanvas.height);
         }
 
-        // Video generator
+        // Video generator: PAUSED. The card is hidden and /generate-video is commented out
+        // in serving/user_app.py, so this handler is never triggered.
         document.getElementById('generate-video-btn').addEventListener('click', async () => {
             const prompt = document.getElementById('video-prompt').value;
             if (!prompt) return;
