@@ -1,290 +1,162 @@
-"""
-Sentinel Cloud Vision - User Application 
+"""Sentinel Cloud Vision - user application.
+
+Public sign-up/login plus the user features. Admin features live only in
+admin_app; tokens from this app always carry the "user" role and are signed
+with this app's own secret.
+
+Run:  uvicorn serving.user_app:create_app --factory --port 8000
+Env:  DATABASE_URL, JWT_SECRET, CORS_ORIGINS (see serving/common.py)
 """
 
-import os
-from datetime import datetime, timedelta
-from typing import Optional
-from enum import Enum
+from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException, Depends, Header, status
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from pydantic import BaseModel
-from prometheus_client import Counter, generate_latest, CONTENT_TYPE_LATEST
-from fastapi import UploadFile, File
-import jwt
-from passlib.context import CryptContext
-import sys
-import os
 import logging
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
 
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from prometheus_client import Counter
+from pydantic import BaseModel, Field
 
-# Only import user-facing modules
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from edge.preprocess import run_pipeline
+# PAUSED: /generate-video. Imports used only by it; restore them with the route.
+# import os
+# import secrets
+# import tempfile
+# import cv2
+# import numpy as np
+# from fastapi.responses import FileResponse
+# from starlette.background import BackgroundTask
 
-# ============================================================================
-# CONFIGURATION
-# ============================================================================
-SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key-change-in-production")
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
-
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-security = HTTPBearer()
-
-app = FastAPI(
-    title="Sentinel Cloud Vision - User App",
-    description="User-facing application (separate domain from admin)"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from edge.preprocess import run_pipeline  # noqa: E402
+from serving.common import (  # noqa: E402
+    RoleEnum, TokenPayload, TokenResponse, TokenService, UserExists, UserStore,
+    auth_dependency, cors_origins, load_jwt_secret, require_env, validate_password,
 )
 
-# ============================================================================
-# CORS - User domain only
-# ============================================================================
-ALLOWED_ORIGINS = [
-    "http://localhost:3000",
-    os.getenv("USER_FRONTEND_URL", "http://localhost:3000"),
-]
+logger = logging.getLogger("user_app")
+TOKEN_TTL_MINUTES = 30
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["GET", "POST"],
-    allow_headers=["Authorization", "Content-Type"],
-)
-
-# ============================================================================
-# MODELS
-# ============================================================================
-
-class RoleEnum(str, Enum):
-    USER = "user"
-    ADMIN = "admin"
-
-class User(BaseModel):
-    username: str
-    password: str
-    email: Optional[str] = None
-
-class TokenResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    expires_in: int
-
-class TokenPayload(BaseModel):
-    sub: str
-    role: RoleEnum
-    exp: datetime
-    iat: datetime
-
-# ============================================================================
-# DATABASE - Connected to shared auth service
-# ============================================================================
-class AuthServiceClient:
-    """Client to authenticate against shared auth service"""
-
-    def __init__(self, auth_service_url: str = "http://localhost:8001"):
-        self.auth_service_url = auth_service_url
-        self.users = {}  # Local cache of authenticated users
-        self.tokens = {}  # Local token cache
-
-auth_client = AuthServiceClient()
-
-# ============================================================================
-# PROMETHEUS METRICS
-# ============================================================================
 USER_ACTIONS = Counter("user_actions_total", "Total user actions", ["action", "status"])
+# PAUSED: /generate-video
+# VIDEO_GEN_TOTAL = Counter("video_generation_total", "Video generation requests", ["status"])
 
-# ============================================================================
-# TOKEN UTILITIES
-# ============================================================================
 
-def decode_token(token: str) -> Optional[TokenPayload]:
-    """Decode and validate JWT token"""
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        username = payload.get("sub")
-        role = payload.get("role")
+class Credentials(BaseModel):
+    username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
+    password: str
 
-        if not all([username, role]):
-            return None
 
-        return TokenPayload(
-            sub=username,
-            role=RoleEnum(role),
-            exp=datetime.fromtimestamp(payload.get("exp")),
-            iat=datetime.fromtimestamp(payload.get("iat"))
-        )
-    except jwt.ExpiredSignatureError:
-        logger.warning("Token expired")
-        return None
-    except jwt.InvalidTokenError:
-        logger.warning("Invalid token")
-        return None
+class SignupRequest(Credentials):
+    email: str = Field(max_length=255, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")  # users.email is NOT NULL
 
-# ============================================================================
-# DEPENDENCY INJECTION - AUTHORIZATION
-# ============================================================================
 
-async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)) -> TokenPayload:
-    """Extract and validate JWT from Authorization header"""
-    token = credentials.credentials
+# PAUSED: /generate-video. It only ever returned a placeholder clip, because no
+# text-to-video model is hosted. Restore this block, the route in create_app,
+# the imports above and the dashboard card in web/index.html together.
+#
+# class VideoRequest(BaseModel):
+#     prompt: str = Field(min_length=1, max_length=200)
+#
+#
+# def render_placeholder_video(prompt: str) -> tuple[str, str]:
+#     """Placeholder until a real text-to-video model is hosted: 3 s of shifting
+#     colour with the prompt drawn on it. WebM/VP8 so browsers can play it."""
+#     width, height, fps, seconds = 640, 480, 24, 3
+#     for ext, fourcc, media_type in (("webm", "VP80", "video/webm"), ("mp4", "mp4v", "video/mp4")):
+#         path = os.path.join(tempfile.gettempdir(), f"sentinel_video_{secrets.token_hex(8)}.{ext}")
+#         out = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*fourcc), fps, (width, height))
+#         if out.isOpened():
+#             break
+#         out.release()
+#     else:
+#         raise RuntimeError("no usable video encoder in this OpenCV build")
+#     try:
+#         for i in range(fps * seconds):
+#             frame = np.empty((height, width, 3), dtype=np.uint8)
+#             frame[:] = ((i * 2) % 255, 100, (i * 5) % 255)
+#             cv2.putText(frame, f"Prompt: {prompt}"[:60], (30, height // 2), cv2.FONT_HERSHEY_SIMPLEX,
+#                         0.8, (255, 255, 255), 2, cv2.LINE_AA)
+#             cv2.putText(frame, "placeholder: no video model hosted yet", (30, height - 40),
+#                         cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 1, cv2.LINE_AA)
+#             out.write(frame)
+#     finally:
+#         out.release()
+#     return path, media_type
 
-    payload = decode_token(token)
-    if payload is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Could not validate credentials",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
 
-    return payload
+def create_app(store: Optional[UserStore] = None, jwt_secret: Optional[str] = None) -> FastAPI:
+    tokens = TokenService(jwt_secret or load_jwt_secret(), TOKEN_TTL_MINUTES)
+    store = store or UserStore(require_env("DATABASE_URL"))
+    store.check_schema()
+    current_user = auth_dependency(tokens)
 
-# ============================================================================
-# PUBLIC ENDPOINTS (NO AUTH REQUIRED)
-# ============================================================================
+    app = FastAPI(title="Sentinel Cloud Vision - User Terminal")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins(),
+        allow_credentials=False,  # bearer tokens, no cookies
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
 
-@app.get("/")
-async def root():
-    """Health check"""
-    return {
-        "app": "User Application",
-        "domain": "app.example.com",
-        "status": "running",
-        "endpoints": {
-            "public": ["/health", "/auth/signup", "/auth/login"],
-            "user": ["/preprocess"]
-        },
-        "note": "Admin endpoints are NOT available on this domain. Use admin.example.com"
-    }
+    @app.get("/")
+    def root():
+        return {
+            "app": "user",
+            "status": "running",
+            "endpoints": {"public": ["/health", "/auth/signup", "/auth/login"],
+                          "user": ["/preprocess"]},  # /generate-video paused
+        }
 
-@app.get("/health")
-async def health_check():
-    """Health check for load balancers"""
-    return {"status": "healthy", "app": "user", "timestamp": datetime.utcnow().isoformat()}
+    @app.get("/health")
+    def health():
+        return {"status": "healthy", "app": "user", "timestamp": datetime.now(timezone.utc).isoformat()}
 
-# ============================================================================
-# AUTHENTICATION ENDPOINTS
-# ============================================================================
+    @app.post("/auth/signup", response_model=TokenResponse)
+    def signup(user: SignupRequest):
+        validate_password(user.password)
+        try:
+            store.create(user.username, user.password, user.email, RoleEnum.USER)  # never admin here
+        except UserExists:
+            raise HTTPException(400, "Username or email already exists")
+        logger.info("user signed up: %s", user.username)
+        return tokens.issue(user.username, RoleEnum.USER)
 
-@app.post("/auth/signup", response_model=TokenResponse)
-async def signup(user: User):
-    """
-    User registration
-    Note: Admin creation is ONLY possible on admin domain
-    """
-    if not user.username or len(user.username) < 3:
-        raise HTTPException(status_code=400, detail="Username must be at least 3 characters")
+    @app.post("/auth/login", response_model=TokenResponse)
+    def login(user: Credentials):
+        if store.authenticate(user.username, user.password) is None:
+            logger.warning("failed login: %s", user.username)
+            raise HTTPException(401, "Invalid username or password")
+        return tokens.issue(user.username, RoleEnum.USER)  # admins log in on admin_app
 
-    if not user.password or len(user.password) < 8:
-        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
-
-    # In production: Call shared auth service
-    # For now: Create local user with USER role only
-    password_hash = pwd_context.hash(user.password)
-
-    if user.username in auth_client.users:
-        raise HTTPException(status_code=400, detail="Username already exists")
-
-    auth_client.users[user.username] = {
-        "password_hash": password_hash,
-        "role": RoleEnum.USER,  # ◄── Always USER on user domain
-        "email": user.email or "",
-        "created_at": datetime.utcnow()
-    }
-
-    # Create token with USER role only
-    now = datetime.utcnow()
-    expires = now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-
-    payload = {
-        "sub": user.username,
-        "role": RoleEnum.USER.value,
-        "exp": expires,
-        "iat": now
-    }
-
-    access_token = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
-    auth_client.tokens[access_token] = user.username
-
-    logger.info(f"User registered on user app: {user.username}")
-
-    return {
-        "access_token": access_token,
-        "expires_in": int(ACCESS_TOKEN_EXPIRE_MINUTES * 60)
-    }
-
-@app.post("/auth/login", response_model=TokenResponse)
-async def login(user: User):
-    """
-    User login
-    Returns token with USER role (never ADMIN)
-    """
-    stored_user = auth_client.users.get(user.username)
-
-    if not stored_user or not pwd_context.verify(user.password, stored_user["password_hash"]):
-        logger.warning(f"Failed login attempt: {user.username}")
-        raise HTTPException(status_code=401, detail="Invalid username or password")
-
-    # Always return USER role from user domain
-    # If user is admin, they need to use admin domain
-    role = RoleEnum.USER
-
-    now = datetime.utcnow()
-    expires = now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-
-    payload = {
-        "sub": user.username,
-        "role": role.value,
-        "exp": expires,
-        "iat": now
-    }
-
-    access_token = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
-    auth_client.tokens[access_token] = user.username
-
-    logger.info(f"User logged in on user app: {user.username}")
-
-    return {
-        "access_token": access_token,
-        "expires_in": int(ACCESS_TOKEN_EXPIRE_MINUTES * 60)
-    }
-
-# ============================================================================
-# USER ENDPOINTS (AUTH REQUIRED)
-# ============================================================================
-
-@app.post("/preprocess")
-async def preprocess_image(
-    file: UploadFile = File(...),
-    current_user: TokenPayload = Depends(get_current_user)
-):
-    """Image preprocessing - authenticated users only"""
-    logger.info(f"Preprocessing requested by {current_user.sub}")
-    USER_ACTIONS.labels(action="preprocess", status="started").inc()
-
-    try:
-        image_bytes = await file.read()
-        result = run_pipeline(image_bytes)
+    @app.post("/preprocess")
+    def preprocess(file: UploadFile = File(...), user: TokenPayload = Depends(current_user)):
+        data = file.file.read(MAX_UPLOAD_BYTES + 1)
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise HTTPException(413, f"image larger than {MAX_UPLOAD_BYTES} bytes")
+        result = run_pipeline(data)
         if result["status"] == "error":
-            raise HTTPException(status_code=400, detail=result["message"])
+            USER_ACTIONS.labels(action="preprocess", status="error").inc()
+            raise HTTPException(400, result["message"])
         USER_ACTIONS.labels(action="preprocess", status="success").inc()
         return result
-    except Exception as e:
-        USER_ACTIONS.labels(action="preprocess", status="error").inc()
-        raise HTTPException(status_code=500, detail=str(e))
 
-# ============================================================================
-# NO ADMIN ENDPOINTS ON USER DOMAIN
-# ============================================================================
-# Notice: There are NO admin endpoints here
-# Admin endpoints are ONLY on admin domain (admin.example.com)
-# This ensures complete architectural separation
+    # PAUSED: /generate-video (see render_placeholder_video above)
+    # @app.post("/generate-video")
+    # def generate_video(request: VideoRequest, user: TokenPayload = Depends(current_user)):
+    #     logger.info("video requested by %s", user.sub)
+    #     try:
+    #         path, media_type = render_placeholder_video(request.prompt)
+    #     except RuntimeError as exc:
+    #         VIDEO_GEN_TOTAL.labels(status="error").inc()
+    #         raise HTTPException(500, str(exc))
+    #     VIDEO_GEN_TOTAL.labels(status="success").inc()
+    #     return FileResponse(path, media_type=media_type, filename=f"generated_video{Path(path).suffix}",
+    #                         background=BackgroundTask(os.remove, path))
 
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    return app
