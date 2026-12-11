@@ -208,11 +208,18 @@ def test_password_verification():
 # --------------------------------------------------------------------------- #
 
 def test_user_endpoints_require_auth(user_client):
-    assert user_client.post("/generate-video", json={"prompt": "test"}).status_code == 401
-    r = user_client.post("/generate-video", json={"prompt": "t"}, headers=bearer("invalid_token"))
+    upload = {"file": ("x.png", png(), "image/png")}
+    assert user_client.post("/preprocess", files=upload).status_code == 401
+    r = user_client.post("/preprocess", files=upload, headers=bearer("invalid_token"))
     assert r.status_code == 401
 
 
+def test_generate_video_is_paused(user_client):
+    r = user_client.post("/generate-video", json={"prompt": "t"}, headers=bearer(signup(user_client)))
+    assert r.status_code == 404
+
+
+@pytest.mark.skip(reason="PAUSED: /generate-video is commented out in serving/user_app.py")
 def test_generate_video_returns_playable_video(user_client):
     import cv2
     r = user_client.post("/generate-video", json={"prompt": "test video"}, headers=bearer(signup(user_client)))
