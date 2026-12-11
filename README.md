@@ -222,7 +222,7 @@ sentinel-cloud-vision/
 | `GET` | `/health` | public |
 | `POST` | `/auth/signup`, `/auth/login` | public |
 | `POST` | `/preprocess` | user token. Resizes and pads an image to 224×224 |
-| `POST` | `/generate-video` | user token. Placeholder output for now |
+| `POST` | `/generate-video` | **Paused.** Commented out until a video model is hosted; hidden in the dashboard |
 
 ### Admin app (`:8002`)
 | Method | Path | Auth |
