@@ -1,0 +1,14 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+project_id = "your-gcp-project"
+region     = "us-central1"
+image      = "us-central1-docker.pkg.dev/your-gcp-project/sentinel-models/model-server:v1"
+
+# One hash per client, from: python cloud/model_server/keys.py
+api_key_hashes = [
+  "0000000000000000000000000000000000000000000000000000000000000000",
+]
+
+# Serving stack (serving/Dockerfile, web/Dockerfile)
+serving_image  = "us-central1-docker.pkg.dev/your-gcp-project/sentinel-models/serving:v1"
+web_image      = "us-central1-docker.pkg.dev/your-gcp-project/sentinel-models/web:v1"
+admin_invokers = ["user:you@example.com"]
