@@ -61,6 +61,7 @@ Code and outputs: [`experiments/`](experiments/)
 | Experiments (`experiments/`) | Faster R-CNN stage visualiser and JAX/Flax fine-tuning (see above) |
 | Camera edge agent and device enrolment | Not started |
 | CI | Not started |
+| Step-by-step image tensor transformations | visualize an image's state at each step during neural network inference |
 
 **Target vs. today.** In production, Cloud Run handles only ingest requests and
 the models run on a GKE GPU pool behind an internal Gateway. Until that cluster
