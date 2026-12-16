@@ -130,7 +130,7 @@ python -m pytest tests -v
 ```
 
 The tests load every model (about 3 GB downloaded into `~/.cache` the first
-time) and check real predictions, e.g. YOLOv8 finds the bus and people in
+time) and check predictions, e.g. YOLOv8 finds the bus and people in
 Ultralytics' `bus.jpg` and BERT completes "Paris is the [MASK] of France." with
 "capital". They train both TCNs on synthetic signals first.
 

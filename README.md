@@ -265,7 +265,7 @@ gcloud run services proxy sentinel-admin-app --region REGION --port 8002
 
 ## Tests
 
-Tests use real models and data. The first run downloads the weights.
+The first run downloads the model weights.
 
 ```bash
 pytest tests/                    # serving, streaming, JAX fine-tuning, vision module
