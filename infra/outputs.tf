@@ -24,3 +24,15 @@ output "serving_urls" {
 output "cloud_sql_connection_name" {
   value = google_sql_database_instance.main.connection_name
 }
+
+output "gke" {
+  description = "GKE cluster and the subnet for Cloud Run ingest"
+  value = var.enable_gke ? {
+    cluster           = google_container_cluster.main[0].name
+    location          = google_container_cluster.main[0].location
+    get_credentials   = "gcloud container clusters get-credentials ${google_container_cluster.main[0].name} --zone ${var.gke_location} --project ${var.project_id}"
+    network           = google_compute_network.main[0].name
+    run_egress_subnet = google_compute_subnetwork.run_egress[0].name
+    proxy_only_subnet = google_compute_subnetwork.proxy_only[0].name
+  } : null
+}
