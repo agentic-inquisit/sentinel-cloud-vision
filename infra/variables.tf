@@ -75,3 +75,58 @@ variable "admin_invokers" {
   type        = list(string)
   default     = []
 }
+
+# --- VPC and GKE (infra/network.tf, infra/gke.tf) ---
+
+variable "enable_gke" {
+  description = "Create the VPC and the private GKE cluster with a GPU pool."
+  type        = bool
+  default     = false
+}
+
+variable "gke_location" {
+  description = "Zone for the GKE cluster."
+  type        = string
+  default     = "us-central1-a"
+}
+
+variable "gke_authorized_networks" {
+  description = "CIDRs allowed to reach the GKE control plane"
+  type = list(object({
+    name = string
+    cidr = string
+  }))
+  default = []
+}
+
+variable "gpu_max_nodes" {
+  description = "Maximum GPU nodes (one L4 each). The pool scales to zero when idle."
+  type        = number
+  default     = 2
+}
+
+variable "gpu_spot" {
+  description = "Use Spot VMs for the GPU pool: much cheaper, but nodes can be reclaimed at any time."
+  type        = bool
+  default     = false
+}
+
+variable "network_cidrs" {
+  description = "Address ranges in the VPC."
+  type = object({
+    nodes         = string
+    pods          = string
+    services      = string
+    run_egress    = string
+    proxy_only    = string
+    control_plane = string
+  })
+  default = {
+    nodes         = "10.10.0.0/20"
+    pods          = "10.20.0.0/14"
+    services      = "10.24.0.0/20"
+    run_egress    = "10.30.0.0/24"
+    proxy_only    = "10.40.0.0/23"
+    control_plane = "172.16.0.0/28"
+  }
+}
