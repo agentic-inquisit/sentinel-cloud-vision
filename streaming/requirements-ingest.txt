@@ -1,0 +1,7 @@
+# ingest_server and devices. Only what these import.
+# The stubs in streaming/gen/ need grpcio >= 1.68.1 and protobuf 5.x >= 5.28.1.
+grpcio==1.68.1
+grpcio-health-checking==1.68.1
+grpcio-reflection==1.68.1
+protobuf==5.28.3
+PyJWT==2.10.1
