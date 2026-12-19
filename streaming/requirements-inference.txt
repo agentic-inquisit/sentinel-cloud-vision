@@ -1,0 +1,14 @@
+# inference_server with both detectors. torch and torchvision are installed
+# first, from the index chosen in streaming/Dockerfile (CUDA or CPU).
+grpcio==1.68.1
+grpcio-health-checking==1.68.1
+grpcio-reflection==1.68.1
+protobuf==5.28.3
+# Brings in opencv-python. Don't add opencv-python-headless: both install the
+# same cv2 package and overwrite each other.
+ultralytics==8.3.40
+opencv-python==4.10.0.84
+numpy==1.26.4
+# Imported by edge/vision_module.py (Faster R-CNN, v1)
+fastapi==0.115.6
+prometheus-client==0.21.1
