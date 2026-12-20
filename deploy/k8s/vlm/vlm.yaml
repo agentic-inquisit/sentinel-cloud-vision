@@ -1,0 +1,86 @@
+# Vision-language model (Qwen3-VL-4B, FP8) served by vLLM on one L4 GPU.
+# Steps: README.md in this folder. Needs the Secret vlm/vlm-api-key first.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vlm
+  namespace: vlm
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # an update doesn't need a second GPU
+  selector:
+    matchLabels: { app: vlm }
+  template:
+    metadata:
+      labels: { app: vlm }
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        cloud.google.com/gke-accelerator: nvidia-l4
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.34.0
+          args:
+            - Qwen/Qwen3-VL-4B-Instruct-FP8
+            - --revision=fefbb44cbcce8d1bb7e20b920b94f77432b3446d
+            - --served-model-name=vlm
+            - --port=8080
+            - --max-model-len=16384 # text + image tokens per request
+            - --max-num-seqs=16 # requests batched together
+            - --gpu-memory-utilization=0.85
+            - --limit-mm-per-prompt={"image":8,"video":0} # send clips as keyframes
+          env:
+            - name: VLLM_API_KEY
+              valueFrom:
+                secretKeyRef: { name: vlm-api-key, key: key }
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: { cpu: "4", memory: 16Gi }
+            limits: { memory: 24Gi, nvidia.com/gpu: 1 }
+          startupProbe: # up to 20 min: download and load the weights
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 10
+            failureThreshold: 120
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 30
+            timeoutSeconds: 5
+          volumeMounts:
+            - { name: shm, mountPath: /dev/shm }
+      volumes:
+        - name: shm
+          emptyDir: { medium: Memory, sizeLimit: 4Gi }
+---
+# Internal address only: http://vlm.vlm.svc.cluster.local
+apiVersion: v1
+kind: Service
+metadata:
+  name: vlm
+  namespace: vlm
+spec:
+  selector: { app: vlm }
+  ports:
+    - { port: 80, targetPort: 8080 }
+---
+# Only pods labelled sentinel/vlm-client=true, in any namespace, may connect.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vlm
+  namespace: vlm
+spec:
+  podSelector:
+    matchLabels: { app: vlm }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels: { sentinel/vlm-client: "true" }
+      ports:
+        - { protocol: TCP, port: 8080 }
