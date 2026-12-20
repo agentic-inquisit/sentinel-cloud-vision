@@ -12,10 +12,10 @@ and `outputs.tf` are applied together and share one state.
 
 | Deployed by `infra/` | Not deployed yet |
 |---|---|
-| Cloud Run: `sentinel-vision`, `sentinel-nlp`, `sentinel-timeseries` (model server, **pre-staging**) | GKE cluster with a GPU pool (the target home of the models) |
-| Cloud Run: `sentinel-user-app`, `sentinel-admin-app`, `sentinel-web` | Ingest service (`streaming/ingest_server.py`): no image yet |
+| Cloud Run: `sentinel-vision`, `sentinel-nlp`, `sentinel-timeseries` (model server, **pre-staging**) | VPC and GKE cluster with a GPU pool (the target home of the models): written in `network.tf` and `gke.tf`, off until `enable_gke = true`. Steps: [`deploy/k8s/vlm/README.md`](../deploy/k8s/vlm/README.md) |
+| Cloud Run: `sentinel-user-app`, `sentinel-admin-app`, `sentinel-web` | Ingest service (`streaming/ingest_server.py`): `streaming/Dockerfile` exists, no Cloud Run service yet |
 | Cloud Run job: `sentinel-migrate` | Detectors (`streaming/inference_server.py`) |
-| Cloud SQL for PostgreSQL 16: `sentinel-pg` | VPC, load balancer / Gateway, WAF, custom domain, device mTLS |
+| Cloud SQL for PostgreSQL 16: `sentinel-pg` | Load balancer / Gateway, WAF, custom domain, device mTLS |
 | Secret Manager, Artifact Registry, a GCS bucket for TCN weights, service accounts and IAM | Pub/Sub, BigQuery, monitoring and alerts, CI, remote Terraform state |
 
 In other words, this is a **pre-staging** environment. The target architecture
