@@ -6,9 +6,8 @@ as three services that each load one model group.
 > **Pre-staging on Cloud Run.** In production the models run on GKE, and Cloud
 > Run handles only ingest requests. Until the GKE cluster and manifests exist,
 > `infra/main.tf` deploys the model server to Cloud Run as a pre-staging
-> environment. The image doesn't change for GKE: it reads `PORT` and
-> `MODEL_GROUP`, and only the TCN weights mount (a GCS volume on Cloud Run)
-> has to be replaced.
+> environment. The same image runs on GKE, but on CPU only: it installs CPU
+> PyTorch. The TCN weights mount (a GCS volume on Cloud Run) has to be replaced.
 
 | Service | Model | Endpoint | Source |
 |---|---|---|---|
