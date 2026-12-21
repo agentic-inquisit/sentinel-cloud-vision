@@ -2,6 +2,8 @@
 
 > **Cloud vision platform for high-throughput inference on frame streams from remote devices over gRPC.** Cameras stream frames over gRPC to a Cloud Run ingest service; detection models run on GKE. A user app, an admin app and a dashboard sit on top, backed by Cloud SQL.
 
+**[Project site](https://agentic-inquisit.github.io/sentinel-cloud-vision/)**: interactive experiment results and an ingest simulation.
+
 ### Recent update: experiments
 
 **Inside the detector, stage by stage.** We ran a bean-leaf photo (the
@@ -56,8 +58,9 @@ Code and outputs: [`experiments/`](experiments/)
 | User app, admin app, Postgres schema and migrations | Built; runs locally with Docker Compose |
 | Dashboard (`web/`) | Built; some buttons still need backend routes |
 | Model server (`cloud/model_server/`) | Built; **pre-staging on Cloud Run** until the GKE cluster exists |
-| gRPC ingest and detector services (`streaming/`, `proto/`) | Code and stubs written; no container image or GKE manifests yet |
-| Terraform (`infra/`) | Model server, serving apps, Cloud SQL and secrets on Cloud Run. GKE, VPC and the Gateway are not written yet |
+| gRPC ingest and detector services (`streaming/`, `proto/`) | Code, stubs and `streaming/Dockerfile` written; no GKE manifests yet |
+| Terraform (`infra/`) | Model server, serving apps, Cloud SQL and secrets on Cloud Run. VPC and GKE cluster written, off by default and not deployed yet. No external Gateway |
+| Vision-language model (`deploy/k8s/vlm/`) | Manifest and deployment steps written; not deployed or connected to the cameras yet |
 | Experiments (`experiments/`) | Faster R-CNN stage visualiser and JAX/Flax fine-tuning (see above) |
 | Camera edge agent and device enrolment | Not started |
 | CI | Not started |
@@ -66,7 +69,7 @@ Code and outputs: [`experiments/`](experiments/)
 **Target vs. today.** In production, Cloud Run handles only ingest requests and
 the models run on a GKE GPU pool behind an internal Gateway. Until that cluster
 is built, `infra/main.tf` deploys the model server to Cloud Run as a pre-staging
-environment. The same image moves to GKE unchanged.
+environment. The same image runs on GKE, but on CPU only until it gets GPU support.
 
 ---
 
@@ -207,7 +210,9 @@ sentinel-cloud-vision/
 ├── proto/sentinel/v1/    ingest.proto, inference.proto
 ├── edge/                 vision_module (Faster R-CNN), preprocess
 ├── experiments/          Faster R-CNN stage visualiser, JAX/Flax fine-tuning, A/B and validation helpers
-├── infra/                Terraform: Cloud Run services, Cloud SQL, Secret Manager, Artifact Registry
+├── infra/                Terraform: Cloud Run services, Cloud SQL, Secret Manager, VPC, GKE
+├── deploy/k8s/vlm/       vision-language model on GKE: manifest and steps
+├── site/                 project site for GitHub Pages (static, no backend)
 ├── monitoring/           prometheus.yml
 ├── tests/                serving, streaming, JAX fine-tuning, vision module
 └── docker-compose.yml    local stack
@@ -252,8 +257,13 @@ See [`cloud/model_server/README.md`](cloud/model_server/README.md).
 `infra/` holds the Terraform for the Cloud Run services, Cloud SQL, Secret
 Manager and Artifact Registry. Copy `infra/terraform.tfvars.example` to
 `terraform.tfvars` and fill it in, then follow the deploy steps in
-[`cloud/model_server/README.md`](cloud/model_server/README.md). After
-`terraform apply`, run the `sentinel-migrate` job and `create_admin`.
+[`infra/DEPLOY.md`](infra/DEPLOY.md). Run the `sentinel-migrate` job before the
+full `terraform apply`: the apps don't start without their tables.
+
+| Guide | Deploys |
+|---|---|
+| [`infra/DEPLOY.md`](infra/DEPLOY.md) | Apps, database and model server on Cloud Run |
+| [`deploy/k8s/vlm/README.md`](deploy/k8s/vlm/README.md) | GKE cluster and the vision-language model on a GPU |
 
 The admin app has no public access. Reach it with:
 
@@ -278,8 +288,8 @@ pytest cloud/model_server/tests  # model server (about 3 GB of weights)
 
 ## Next
 
-- [ ] Container image for the ingest and detector services
-- [ ] GKE cluster with a GPU pool, VPC and internal Gateway in Terraform; move the model server from Cloud Run pre-staging to GKE
+- [ ] GKE manifests for the detectors and the internal Gateway
+- [ ] Deploy the GKE cluster; move the model server from Cloud Run pre-staging to GKE
 - [ ] Edge agent and device simulator for the camera pipeline
 - [ ] Device enrolment and mTLS for ingest
 - [ ] Results path: Pub/Sub, BigQuery and live dashboard events
