@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sentinel Cloud Vision</title>
+<meta name="description" content="A cloud vision platform for camera streams over gRPC, with interactive experiment results and an ingest simulation.">
+<meta property="og:title" content="Sentinel Cloud Vision">
+<meta property="og:description" content="Interactive experiment results and an ingest simulation for a cloud vision platform.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%231b64be'/%3E%3Ccircle cx='12' cy='12' r='5' fill='none' stroke='white' stroke-width='2.4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="#top"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#1b64be"/><circle cx="12" cy="12" r="5" fill="none" stroke="#fff" stroke-width="2.4"/></svg>Sentinel Cloud Vision</a>
+  <nav aria-label="Sections"><a href="#pipeline">Pipeline</a><a href="#simulation">Simulation</a><a href="#detector">Detector</a><a href="#cost">Cost</a><a href="#training">Fine-tuning</a><a href="#status">Status</a></nav>
+</div></header>
+<main id="top">
+<div class="hero"><div class="wrap">
+  <h1>Object detection for live camera streams</h1>
+  <p class="lead">Cameras send frames over gRPC, an ingest service keeps only the newest ones, and detection models find what is in them. The services are written and run locally. The cloud GPU deployment comes next.</p>
+  <p><a class="btn primary" href="#simulation">Try the simulation</a> &nbsp;<a class="btn" href="https://github.com/agentic-inquisit/sentinel-cloud-vision">View the code on GitHub</a></p>
+  <div class="grid g4" style="margin-top:44px">
+    <div class="card tile"><div class="v">2.19 s</div><div class="k">per 500×500 photo, Faster R-CNN on a laptop CPU</div></div>
+    <div class="card tile"><div class="v">269 GFLOP</div><div class="k">of compute for that photo</div></div>
+    <div class="card tile"><div class="v">11 of 11</div><div class="k">boxes identical when the detector runs stage by stage</div></div>
+    <div class="card tile"><div class="v" id="heroAcc"></div><div class="k">accuracy on 128 unseen leaf photos, from a set of 90 for training</div></div>
+  </div>
+</div></div>
+
+<section id="pipeline"><div class="wrap">
+  <h2>From camera to detection</h2>
+  <p class="sub">Select a step to see what it does and how far along it is.</p>
+  <div class="flow" id="flow"></div>
+  <p class="note" id="flowNote" style="margin-top:18px" aria-live="polite"></p>
+</div></section>
+
+<section id="simulation"><div class="wrap">
+  <h2>What happens when cameras outpace the detector?</h2>
+  <p class="sub">This simulation follows the rules in Sentinel's ingest service. Each camera has one waiting slot, and a newer frame replaces the one in it, so results stay current instead of falling further behind.</p>
+  <div class="card simgrid">
+    <div>
+      <label class="ctl">Cameras <b id="oC"></b><input type="range" id="iC" min="1" max="12" value="4"></label>
+      <label class="ctl">Frames per second, each <b id="oF"></b><input type="range" id="iF" min="1" max="30" value="15"></label>
+      <label class="ctl">Rate limit per camera <b id="oM"></b><input type="range" id="iM" min="1" max="15" value="5"></label>
+      <label class="ctl">Detector pods <b id="oP"></b><input type="range" id="iP" min="1" max="8" value="1"></label>
+      <div class="small" style="margin-bottom:6px">Detector time per frame</div>
+      <div class="seg" id="infer" role="group" aria-label="Detector time per frame"></div>
+      <p class="small">2.19 s is measured on a laptop CPU. The others are what-if values: GPU speed hasn't been measured yet.</p>
+      <button class="btn" id="play" type="button">Pause</button> <button class="btn" id="reset" type="button">Restart</button>
+    </div>
+    <div>
+      <canvas id="simCanvas" height="270" role="img" aria-label="Frames moving from cameras through ingest to detector pods"></canvas>
+      <div class="stats">
+        <div class="tile"><div class="v" id="sD"></div><div class="k">frames detected per second</div></div>
+        <div class="tile"><div class="v" id="sL"></div><div class="k">median delay</div></div>
+        <div class="tile"><div class="v" id="sS"></div><div class="k">of frames skipped</div></div>
+        <div class="tile"><div class="v" id="sB"></div><div class="k">of detector time in use</div></div>
+      </div>
+      <div class="legend"><span><i style="background:var(--s1)"></i>Detected</span><span><i style="background:#c3c9d2"></i>Skipped for a newer frame</span><span><i style="background:var(--crit)"></i>× Timed out</span></div>
+      <svg id="simChart" width="100%" height="130" role="img" aria-label="Frames per second by outcome over the last 30 seconds"></svg>
+      <p class="note" id="simNote" aria-live="polite"></p>
+    </div>
+  </div>
+  <details><summary>How the simulation works</summary><div class="small">
+    <p>One request at a time per camera and per pod, a rate limit per camera and a 5-second deadline, as in <code>streaming/ingest_server.py</code> and <code>streaming/inference_server.py</code>. Figures cover the last 30 simulated seconds.</p>
+    <p>Simplifications: network and image decoding take no time, detector time is constant, new requests go to the least busy pod, and a camera reconnects immediately after a timeout.</p>
+    <p>In a 12-second comparison with the Python ingest code, using a timed stand-in for the detector, detected-frame counts were within 3% in four configurations. Median delays were within 10 ms in three; in the fourth, frames arrive exactly at the rate limit and the delay was 86 ms instead of 50 ms.</p>
+  </div></details>
+</div></section>
+
+<section id="detector"><div class="wrap">
+  <h2>Inside the detector</h2>
+  <p class="sub">One bean-leaf photo, followed through Faster R-CNN (ResNet-50 + FPN). Every map, box and score below was exported from the model.</p>
+  <div class="card">
+    <div class="seg" id="stages" role="group" aria-label="Detector stage"></div>
+    <div class="view">
+      <div>
+        <div class="stage"><img src="img/leaf.webp" alt="Bean plant with brown spots on its leaves"><img id="heat" alt="" hidden><svg id="boxes" viewBox="0 0 500 500" role="img" aria-label="Boxes from the detector"></svg></div>
+      </div>
+      <div>
+        <h3 id="stTitle"></h3><p id="stText" class="small" style="font-size:15px;margin:4px 0 16px"></p>
+        <div id="stLevels" class="seg" role="group" aria-label="Feature level" style="margin-bottom:16px"></div>
+        <div id="cHeat"><label class="ctl">Heatmap strength <b id="oH"></b><input type="range" id="iH" min="0" max="100" value="65"></label><div class="ramp"></div><div class="small" style="display:flex;justify-content:space-between"><span>Weak response</span><span>Strong</span></div></div>
+        <div id="cProp"><label class="ctl" style="margin-top:16px">Proposals shown <b id="oN"></b><input type="range" id="iN" min="0" max="200" value="30"></label></div>
+        <div id="cNms">
+          <label class="ctl">Minimum score <b id="oT"></b><input type="range" id="iT" min="0.05" max="0.6" step="0.01" value="0.05"></label>
+          <label class="ctl">Allowed overlap (IoU) <b id="oI"></b><input type="range" id="iI" min="0.05" max="1" step="0.05" value="0.5"></label>
+          <div id="nmsMsg" class="note" aria-live="polite"></div><ul class="rows" id="kept"></ul>
+        </div>
+      </div>
+    </div>
+    <div class="funnel" id="funnel"></div>
+  </div>
+</div></section>
+
+<section id="cost"><div class="wrap">
+  <h2>Where the compute goes</h2>
+  <p class="sub">Measured on an Intel i5-9300H laptop CPU with 4 threads. Two thirds of the work happens before the detector proposes a single box.</p>
+  <div class="grid g2">
+    <div class="card"><h3 id="costTitle"></h3><div class="seg" id="costSeg" role="group" aria-label="Measure" style="margin:10px 0 8px"></div><div id="costBars"></div><p class="small" id="costNote"></p></div>
+    <div class="card"><h3>One image on the CPU</h3>
+      <table><thead><tr><th>Input</th><th class="n">500×500 photo</th><th class="n">Largest input</th></tr></thead><tbody>
+      <tr><td>Size inside the model</td><td class="n">800×800</td><td class="n">1333×800</td></tr>
+      <tr><td>Compute</td><td class="n">268.8 GFLOP</td><td class="n">432.0 GFLOP</td></tr>
+      <tr><td>Median of 3 runs</td><td class="n">2.19 s</td><td class="n">3.68 s</td></tr>
+      <tr><td>Fastest to slowest</td><td class="n">2.10–2.28 s</td><td class="n">3.47–3.77 s</td></tr>
+      <tr><td>Peak memory</td><td class="n">938 MiB</td><td class="n">1,191 MiB</td></tr></tbody></table>
+      <p class="small">At about half a frame per second, a CPU can't keep up with even one live camera. That is why the detectors are meant for a GPU pool.</p></div>
+  </div>
+</div></section>
+
+<section id="training"><div class="wrap">
+  <h2>Teaching a model three leaf conditions</h2>
+  <p class="sub">A ResNet-18 pretrained on ImageNet, ported to JAX/Flax. Only its final layer was trained, on 90 photos from the beans dataset (18 of them held back for validation).</p>
+  <div class="grid g2">
+    <div class="card"><h3 id="curveTitle"></h3><div class="seg" id="curveSeg" role="group" aria-label="Training measure" style="margin:10px 0"></div>
+      <div class="legend"><span><i style="background:var(--s1)"></i>Training</span><span><i style="background:var(--s2)"></i>Validation</span></div>
+      <svg id="curve" width="100%" height="270" tabindex="0" role="img" aria-label="Training curves. Use the arrow keys to read values by epoch."></svg>
+      <details><summary>Show as a table</summary><div class="scroll"><table id="curveTable"></table></div></details></div>
+    <div class="card"><h3>Which conditions get mixed up?</h3><p class="small" style="margin:2px 0 12px">Rows are the correct label, columns the model's answer. Select a cell to see its photos below.</p><div class="cm" id="cm"></div><p class="small" style="margin-top:16px">With so few photos, results vary. The same recipe with newer versions of JAX and its libraries scored 74% instead of 78%. The model also learns its training photos perfectly, so the saved version is the one that did best on validation.</p></div>
+  </div>
+  <div class="card" style="margin-top:18px"><h3>All 128 test photos</h3>
+    <label class="ctl" style="max-width:420px;margin-top:10px">Only accept answers with confidence of at least <b id="oA"></b><input type="range" id="iA" min="0.3" max="0.99" step="0.01" value="0.3"></label>
+    <p class="note" id="accNote" aria-live="polite"></p><div class="tiles" id="tiles"></div>
+    <p class="small">× marks a wrong answer. Faded photos are filtered out. Photos: <a href="https://huggingface.co/datasets/AI-Lab-Makerere/beans">beans dataset</a>, AI-Lab-Makerere, MIT licence.</p></div>
+</div></section>
+
+<section id="status"><div class="wrap">
+  <h2>What exists today</h2><p class="sub">● built &nbsp; ◐ experiment &nbsp; ○ planned</p>
+  <div class="card scroll" style="max-height:none"><table><tbody>
+    <tr><th>● User app, admin app, database, dashboard</th><td>Run locally with Docker Compose. Some dashboard buttons have no backend yet.</td></tr>
+    <tr><th>● gRPC ingest and two detectors</th><td>Faster R-CNN and YOLOv8n, tested locally on a CPU. Not deployed.</td></tr>
+    <tr><th>● Model server</th><td>Classification, detection, text and time-series models behind API keys.</td></tr>
+    <tr><th>● Terraform for Google Cloud</th><td>Written and validated. The GKE cluster is switched off by default and hasn't been created.</td></tr>
+    <tr><th>◐ Detector stages and JAX fine-tuning</th><td>The results on this page.</td></tr>
+    <tr><th>○ Vision-language model on GKE</th><td>Manifest and steps written. Not deployed, and not connected to the cameras.</td></tr>
+    <tr><th>○ Camera edge agent and device enrolment</th><td>Not started.</td></tr>
+    <tr><th>○ GPU speed measurements</th><td>To be measured on the GKE GPU pool.</td></tr>
+  </tbody></table></div>
+</div></section>
+</main>
+<footer><div class="wrap">Sentinel Cloud Vision · GPL-3.0 · <a href="https://github.com/agentic-inquisit/sentinel-cloud-vision">Source</a> · <a href="https://github.com/agentic-inquisit/sentinel-cloud-vision/tree/main/experiments">Experiment code</a></div></footer>
+<div class="tip" id="tip"></div>
+<script src="data/detector.js"></script><script src="data/finetune.js"></script><script src="lib.js"></script><script src="app.js"></script>
+</body></html>
