@@ -41,7 +41,8 @@
     ["○ Planned", "Edge agent", "Samples and filters", "A small computer on site will pick a few frames per second, drop those without motion and send the rest over an encrypted gRPC stream."],
     ["● Built", "Ingest", "Checks and limits", "Checks the device token and the image, keeps only the newest waiting frame per camera, and sets the routing headers itself. Runs locally; meant for Cloud Run."],
     ["○ Planned", "Gateway", "Picks the model version", "Will send each request to a detector version based on the headers that ingest sets, so a new model can be tried on some of the traffic."],
-    ["● Built", "Detectors", "v1 and v2", "v1 is Faster R-CNN and v2 is YOLOv8n. Both have been tested through ingest on a CPU. They are meant for a GPU pool on GKE, which hasn't been deployed."]];
+    ["● Built", "Detectors", "v1 and v2", "v1 is Faster R-CNN and v2 is YOLOv8n. Both have been tested through ingest on a CPU. They are meant for a GPU pool on GKE, which hasn't been deployed."],
+    ["○ Planned", "Vision-language model", "Summarizes incidents", "Will describe selected frames in plain language and build an incident timeline for each camera. It gets frames through a queue, so a slow description never holds up detection."]];
   NODES.forEach((n, i) => {
     const b = el("button", { type: "button", class: "card node", "aria-pressed": "false" }, null, $("flow"));
     el("small", {}, n[0], b); el("strong", {}, n[1], b); el("small", {}, n[2], b);
