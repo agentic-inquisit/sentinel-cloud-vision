@@ -71,6 +71,34 @@ the models run on a GKE GPU pool behind an internal Gateway. Until that cluster
 is built, `infra/main.tf` deploys the model server to Cloud Run as a pre-staging
 environment. The same image runs on GKE, but on CPU only until it gets GPU support.
 
+### Optimization proposal: frame resolution
+
+Detect on small frames and describe from full ones. The detectors shrink every
+frame before they run (Faster R-CNN to a short side of 800 px, YOLOv8n to
+640 px), and resolution drives cost: in the CPU benchmark above, 1333×800 needs
+1.6× the compute and 1.7× the time of 800×800.
+
+1. **Resize at the edge.** The edge agent resizes sub-stream frames to the
+   detector's input size before sending. This means fewer bytes per gRPC
+   message, faster decoding and more frames per second through ingest and the
+   detectors. It also saves upload bandwidth, and the full-resolution main
+   stream stays on site.
+2. **Send crops to the vision-language model.** For keyframes with
+   detections, the caption worker sends the detected regions, cropped from the
+   full-resolution frame, instead of a shrunken whole frame. Small objects stay
+   detailed, and a crop costs far fewer tokens: a 2560×1440 frame is about
+   3,600 image tokens, 720p about 900.
+3. **Cap the image size in vLLM.** A maximum image size in
+   `deploy/k8s/vlm/vlm.yaml` bounds the cost of any single request.
+4. **Keep captions off the stream path.** The vision-language model gets
+   keyframes through Pub/Sub, so if captions run late, detections don't wait.
+5. **Quantize the KV cache.** `--kv-cache-dtype=fp8` roughly doubles the
+   tokens the cache holds on the L4, so more frames can be captioned at once.
+6. **Choose the resolution from measurements.** Objects far from the camera
+   can get too small to detect. Measure the detection rate by object size and
+   the end-to-end frames per second at each candidate resolution, on site
+   footage.
+
 ---
 
 ## Key features
