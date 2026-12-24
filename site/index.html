@@ -4,22 +4,36 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sentinel Cloud Vision</title>
-<meta name="description" content="A cloud vision platform for camera streams over gRPC, with interactive experiment results and an ingest simulation.">
+<meta name="description" content="A cloud vision platform designed to turn live camera streams into real-time incident summaries with a vision-language model (VLM) and object detection.">
 <meta property="og:title" content="Sentinel Cloud Vision">
-<meta property="og:description" content="Interactive experiment results and an ingest simulation for a cloud vision platform.">
+<meta property="og:description" content="Real-time incident summaries from live cameras with a vision-language model (VLM) and object detection. Includes interactive experiment results and an ingest simulation.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%231b64be'/%3E%3Ccircle cx='12' cy='12' r='5' fill='none' stroke='white' stroke-width='2.4'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header><div class="wrap">
   <a class="brand" href="#top"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#1b64be"/><circle cx="12" cy="12" r="5" fill="none" stroke="#fff" stroke-width="2.4"/></svg>Sentinel Cloud Vision</a>
-  <nav aria-label="Sections"><a href="#pipeline">Pipeline</a><a href="#simulation">Simulation</a><a href="#detector">Detector</a><a href="#cost">Cost</a><a href="#training">Fine-tuning</a><a href="#status">Status</a></nav>
+  <nav aria-label="Sections"><a href="#incidents">Incidents</a><a href="#pipeline">Pipeline</a><a href="#simulation">Simulation</a><a href="#detector">Detector</a><a href="#cost">Cost</a><a href="#training">Fine-tuning</a><a href="#status">Status</a></nav>
 </div></header>
 <main id="top">
 <div class="hero"><div class="wrap">
-  <h1>Object detection for live camera streams</h1>
-  <p class="lead">Cameras send frames over gRPC, an ingest service keeps only the newest ones, and detection models find what is in them. The services are written and run locally. The cloud GPU deployment comes next.</p>
+  <div class="herogrid"><div>
+  <h1>Real-time incident summaries from live cameras</h1>
+  <p class="kicker">Vision-language model (VLM) + object detection</p>
+  <p class="lead">Sentinel is designed to tell you what is happening, not just which objects are in view. Object detection finds people and objects in the live stream, and the VLM describes the moments that matter in plain language. Ingest and detection run locally today. The VLM is the next step, on cloud GPUs.</p>
   <p><a class="btn primary" href="#simulation">Try the simulation</a> &nbsp;<a class="btn" href="https://github.com/agentic-inquisit/sentinel-cloud-vision">View the code on GitHub</a></p>
+  </div>
+  <aside class="models" aria-labelledby="modelsTitle"><h2 id="modelsTitle">Models integrated</h2>
+    <ul>
+      <li>Faster R-CNN <small>Object detection</small></li>
+      <li>YOLOv8n <small>Object detection</small></li>
+      <li>ResNet-18 / 50 <small>Image classification</small></li>
+      <li>SigLIP 2 <small>Image and text matching</small></li>
+      <li>BERT <small>Text</small></li>
+    </ul>
+    <h2>Coming next</h2>
+    <ul><li>Qwen3-VL-4B <small>VLM for incident summaries</small></li></ul>
+  </aside></div>
   <div class="grid g4" style="margin-top:44px">
     <div class="card tile"><div class="v">2.19 s</div><div class="k">per 500×500 photo, Faster R-CNN on a laptop CPU</div></div>
     <div class="card tile"><div class="v">269 GFLOP</div><div class="k">of compute for that photo</div></div>
@@ -28,8 +42,29 @@
   </div>
 </div></div>
 
+<section id="incidents"><div class="wrap">
+  <h2>From object labels to incident summaries</h2>
+  <p class="sub">A detector can say “person” and “truck”. It can't say that someone has fallen beside one. The vision-language model looks at the whole scene and writes down what is going on.</p>
+  <div class="grid g2">
+    <div class="card"><h3>Object detection alone</h3><p class="small">Labels and scores for one frame</p>
+      <table><tbody>
+        <tr><td>person</td><td class="n">0.94</td></tr>
+        <tr><td>person</td><td class="n">0.91</td></tr>
+        <tr><td>truck</td><td class="n">0.88</td></tr>
+      </tbody></table></div>
+    <div class="card"><h3>With the vision-language model</h3><p class="small">A running incident timeline for each camera</p>
+      <table><tbody>
+        <tr><th>14:02:10</th><td>A truck enters the loading bay while two people are on foot.</td></tr>
+        <tr><th>14:02:30</th><td>One person is on the floor beside the truck, which has stopped.</td></tr>
+        <tr><th>14:02:50</th><td>A second person is kneeling next to them. The bay is blocked.</td></tr>
+      </tbody></table>
+      <p class="note" style="margin-top:16px"><b>Summary:</b> Possible injury in the loading bay. One person is down beside a stopped truck and a colleague is helping.</p></div>
+  </div>
+  <p class="small" style="margin-top:16px">Written example of the intended output, not model output. The planned model is Qwen3-VL-4B, served with vLLM on a GKE GPU. It will receive selected frames through a queue, so detection never waits for it. The target is a description within 60 seconds of capture. Descriptions can be wrong, so each one will appear beside its frame and won't raise an alarm by itself.</p>
+</div></section>
+
 <section id="pipeline"><div class="wrap">
-  <h2>From camera to detection</h2>
+  <h2>From camera to incident summary</h2>
   <p class="sub">Select a step to see what it does and how far along it is.</p>
   <div class="flow" id="flow"></div>
   <p class="note" id="flowNote" style="margin-top:18px" aria-live="polite"></p>
@@ -134,7 +169,7 @@
     <tr><th>● Model server</th><td>Classification, detection, text and time-series models behind API keys.</td></tr>
     <tr><th>● Terraform for Google Cloud</th><td>Written and validated. The GKE cluster is switched off by default and hasn't been created.</td></tr>
     <tr><th>◐ Detector stages and JAX fine-tuning</th><td>The results on this page.</td></tr>
-    <tr><th>○ Vision-language model on GKE</th><td>Manifest and steps written. Not deployed, and not connected to the cameras.</td></tr>
+    <tr><th>○ Incident summaries with a vision-language model</th><td>GKE manifest and deployment steps written. Not deployed, and not connected to the cameras.</td></tr>
     <tr><th>○ Camera edge agent and device enrolment</th><td>Not started.</td></tr>
     <tr><th>○ GPU speed measurements</th><td>To be measured on the GKE GPU pool.</td></tr>
   </tbody></table></div>
