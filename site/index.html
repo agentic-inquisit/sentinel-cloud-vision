@@ -7,12 +7,12 @@
 <meta name="description" content="A cloud vision platform designed to turn live camera streams into real-time incident summaries with a vision-language model (VLM) and object detection.">
 <meta property="og:title" content="Sentinel Cloud Vision">
 <meta property="og:description" content="Real-time incident summaries from live cameras with a vision-language model (VLM) and object detection. Includes interactive experiment results and an ingest simulation.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%231b64be'/%3E%3Ccircle cx='12' cy='12' r='5' fill='none' stroke='white' stroke-width='2.4'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='3' fill='%2300736f'/%3E%3Ccircle cx='12' cy='12' r='5' fill='none' stroke='white' stroke-width='2.4'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header><div class="wrap">
-  <a class="brand" href="#top"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#1b64be"/><circle cx="12" cy="12" r="5" fill="none" stroke="#fff" stroke-width="2.4"/></svg>Sentinel Cloud Vision</a>
+  <a class="brand" href="#top"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="3" fill="#00736f"/><circle cx="12" cy="12" r="5" fill="none" stroke="#fff" stroke-width="2.4"/></svg>Sentinel Cloud Vision</a>
   <nav aria-label="Sections"><a href="#incidents">Incidents</a><a href="#pipeline">Pipeline</a><a href="#simulation">Simulation</a><a href="#detector">Detector</a><a href="#cost">Cost</a><a href="#training">Fine-tuning</a><a href="#status">Status</a></nav>
 </div></header>
 <main id="top">
@@ -34,7 +34,7 @@
     <h2>Coming next</h2>
     <ul><li>Qwen3-VL-4B <small>VLM for incident summaries</small></li></ul>
   </aside></div>
-  <div class="grid g4" style="margin-top:44px">
+  <div class="grid g4" style="margin-top:14px">
     <div class="card tile"><div class="v">2.19 s</div><div class="k">per 500×500 photo, Faster R-CNN on a laptop CPU</div></div>
     <div class="card tile"><div class="v">269 GFLOP</div><div class="k">of compute for that photo</div></div>
     <div class="card tile"><div class="v">11 of 11</div><div class="k">boxes identical when the detector runs stage by stage</div></div>
@@ -58,16 +58,16 @@
         <tr><th>14:02:30</th><td>One person is on the floor beside the truck, which has stopped.</td></tr>
         <tr><th>14:02:50</th><td>A second person is kneeling next to them. The bay is blocked.</td></tr>
       </tbody></table>
-      <p class="note" style="margin-top:16px"><b>Summary:</b> Possible injury in the loading bay. One person is down beside a stopped truck and a colleague is helping.</p></div>
+      <p class="note" style="margin-top:10px"><b>Summary:</b> Possible injury in the loading bay. One person is down beside a stopped truck and a colleague is helping.</p></div>
   </div>
-  <p class="small" style="margin-top:16px">Written example of the intended output, not model output. The planned model is Qwen3-VL-4B, served with vLLM on a GKE GPU. It will receive selected frames through a queue, so detection never waits for it. The target is a description within 60 seconds of capture. Descriptions can be wrong, so each one will appear beside its frame and won't raise an alarm by itself.</p>
+  <p class="small" style="margin-top:10px">Written example of the intended output, not model output. The planned model is Qwen3-VL-4B, served with vLLM on a GKE GPU. It will receive selected frames through a queue, so detection never waits for it. The target is a description within 60 seconds of capture. Descriptions can be wrong, so each one will appear beside its frame and won't raise an alarm by itself.</p>
 </div></section>
 
 <section id="pipeline"><div class="wrap">
   <h2>From camera to incident summary</h2>
   <p class="sub">Select a step to see what it does and how far along it is.</p>
   <div class="flow" id="flow"></div>
-  <p class="note" id="flowNote" style="margin-top:18px" aria-live="polite"></p>
+  <p class="note" id="flowNote" style="margin-top:10px" aria-live="polite"></p>
 </div></section>
 
 <section id="simulation"><div class="wrap">
@@ -85,14 +85,14 @@
       <button class="btn" id="play" type="button">Pause</button> <button class="btn" id="reset" type="button">Restart</button>
     </div>
     <div>
-      <canvas id="simCanvas" height="270" role="img" aria-label="Frames moving from cameras through ingest to detector pods"></canvas>
+      <canvas id="simCanvas" height="210" role="img" aria-label="Frames moving from cameras through ingest to detector pods"></canvas>
       <div class="stats">
         <div class="tile"><div class="v" id="sD"></div><div class="k">frames detected per second</div></div>
         <div class="tile"><div class="v" id="sL"></div><div class="k">median delay</div></div>
         <div class="tile"><div class="v" id="sS"></div><div class="k">of frames skipped</div></div>
         <div class="tile"><div class="v" id="sB"></div><div class="k">of detector time in use</div></div>
       </div>
-      <div class="legend"><span><i style="background:var(--s1)"></i>Detected</span><span><i style="background:#c3c9d2"></i>Skipped for a newer frame</span><span><i style="background:var(--crit)"></i>× Timed out</span></div>
+      <div class="legend"><span><i style="background:var(--s1)"></i>Detected</span><span><i style="background:#b7c8cc"></i>Skipped for a newer frame</span><span><i style="background:var(--crit)"></i>× Timed out</span></div>
       <svg id="simChart" width="100%" height="130" role="img" aria-label="Frames per second by outcome over the last 30 seconds"></svg>
       <p class="note" id="simNote" aria-live="polite"></p>
     </div>
@@ -114,10 +114,10 @@
         <div class="stage"><img src="img/leaf.webp" alt="Bean plant with brown spots on its leaves"><img id="heat" alt="" hidden><svg id="boxes" viewBox="0 0 500 500" role="img" aria-label="Boxes from the detector"></svg></div>
       </div>
       <div>
-        <h3 id="stTitle"></h3><p id="stText" class="small" style="font-size:15px;margin:4px 0 16px"></p>
-        <div id="stLevels" class="seg" role="group" aria-label="Feature level" style="margin-bottom:16px"></div>
+        <h3 id="stTitle"></h3><p id="stText" class="small" style="font-size:13.5px;margin:2px 0 10px"></p>
+        <div id="stLevels" class="seg" role="group" aria-label="Feature level" style="margin-bottom:10px"></div>
         <div id="cHeat"><label class="ctl">Heatmap strength <b id="oH"></b><input type="range" id="iH" min="0" max="100" value="65"></label><div class="ramp"></div><div class="small" style="display:flex;justify-content:space-between"><span>Weak response</span><span>Strong</span></div></div>
-        <div id="cProp"><label class="ctl" style="margin-top:16px">Proposals shown <b id="oN"></b><input type="range" id="iN" min="0" max="200" value="30"></label></div>
+        <div id="cProp"><label class="ctl" style="margin-top:10px">Proposals shown <b id="oN"></b><input type="range" id="iN" min="0" max="200" value="30"></label></div>
         <div id="cNms">
           <label class="ctl">Minimum score <b id="oT"></b><input type="range" id="iT" min="0.05" max="0.6" step="0.01" value="0.05"></label>
           <label class="ctl">Allowed overlap (IoU) <b id="oI"></b><input type="range" id="iI" min="0.05" max="1" step="0.05" value="0.5"></label>
@@ -151,11 +151,11 @@
   <div class="grid g2">
     <div class="card"><h3 id="curveTitle"></h3><div class="seg" id="curveSeg" role="group" aria-label="Training measure" style="margin:10px 0"></div>
       <div class="legend"><span><i style="background:var(--s1)"></i>Training</span><span><i style="background:var(--s2)"></i>Validation</span></div>
-      <svg id="curve" width="100%" height="270" tabindex="0" role="img" aria-label="Training curves. Use the arrow keys to read values by epoch."></svg>
+      <svg id="curve" width="100%" height="220" tabindex="0" role="img" aria-label="Training curves. Use the arrow keys to read values by epoch."></svg>
       <details><summary>Show as a table</summary><div class="scroll"><table id="curveTable"></table></div></details></div>
-    <div class="card"><h3>Which conditions get mixed up?</h3><p class="small" style="margin:2px 0 12px">Rows are the correct label, columns the model's answer. Select a cell to see its photos below.</p><div class="cm" id="cm"></div><p class="small" style="margin-top:16px">With so few photos, results vary. The same recipe with newer versions of JAX and its libraries scored 74% instead of 78%. The model also learns its training photos perfectly, so the saved version is the one that did best on validation.</p></div>
+    <div class="card"><h3>Which conditions get mixed up?</h3><p class="small" style="margin:2px 0 12px">Rows are the correct label, columns the model's answer. Select a cell to see its photos below.</p><div class="cm" id="cm"></div><p class="small" style="margin-top:10px">With so few photos, results vary. The same recipe with newer versions of JAX and its libraries scored 74% instead of 78%. The model also learns its training photos perfectly, so the saved version is the one that did best on validation.</p></div>
   </div>
-  <div class="card" style="margin-top:18px"><h3>All 128 test photos</h3>
+  <div class="card" style="margin-top:10px"><h3>All 128 test photos</h3>
     <label class="ctl" style="max-width:420px;margin-top:10px">Only accept answers with confidence of at least <b id="oA"></b><input type="range" id="iA" min="0.3" max="0.99" step="0.01" value="0.3"></label>
     <p class="note" id="accNote" aria-live="polite"></p><div class="tiles" id="tiles"></div>
     <p class="small">× marks a wrong answer. Faded photos are filtered out. Photos: <a href="https://huggingface.co/datasets/AI-Lab-Makerere/beans">beans dataset</a>, AI-Lab-Makerere, MIT licence.</p></div>

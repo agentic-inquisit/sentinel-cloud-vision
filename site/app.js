@@ -3,7 +3,7 @@
   const { nms, IngestSim } = window.SentinelLib, DET = window.SENTINEL_DETECTOR, FT = window.SENTINEL_FINETUNE;
   const $ = id => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-  const BLUE = css("--s1"), ORANGE = css("--s2"), RED = css("--crit"), GRAY = "#c3c9d2";
+  const BLUE = css("--s1"), ACCENT = css("--s2"), RED = css("--crit"), GRAY = "#b7c8cc";
   const pct = v => Math.round(v * 100) + "%";
   const time = s => (s < 1 ? Math.round(s * 1000) + " ms" : s.toFixed(1) + " s");
   function el(tag, attrs, text, parent) {
@@ -96,7 +96,7 @@
     const top = Math.max(4, sim.p.cameras * sim.p.cameraFps * 1.1), y = v => 8 + h * (1 - v / top), bw = (W - L) / WINDOW;
     const step = [1, 2, 5, 10, 20, 50, 100, 200, 500].find(k => top / k <= 3.5);
     for (let v = 0; v <= top; v += step) {
-      svg("line", { x1: L, x2: W, y1: y(v), y2: y(v), stroke: v ? "#e7e9ed" : "#c2c2c2" }, s);
+      svg("line", { x1: L, x2: W, y1: y(v), y2: y(v), stroke: v ? "#dbe8ea" : "#9fb9bd" }, s);
       svg("text", { x: L - 7, y: y(v) + 4, "text-anchor": "end" }, s, v);
     }
     simBins.forEach((b, i) => {
@@ -116,36 +116,36 @@
     s.onpointerleave = hideTip;
   }
   function drawSim() {
-    const c = $("simCanvas"), W = c.clientWidth, H = 270, dpr = devicePixelRatio || 1;
+    const c = $("simCanvas"), W = c.clientWidth, H = 210, dpr = devicePixelRatio || 1;
     if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = H * dpr; c.style.height = H + "px"; }
     const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-    g.font = "13px system-ui,sans-serif"; g.fillStyle = "#5c6169";
+    g.font = "13px system-ui,sans-serif"; g.fillStyle = "#48636b";
     const xs = [W * .1, W * .47, W * .87], n = sim.p.cameras, m = sim.p.pods;
     const yy = (i, k) => 44 + (H - 58) * (i + .5) / k;
     g.textAlign = "center"; ["Cameras", "Ingest: newest frame", "Detector pods"].forEach((t, i) => g.fillText(t, Math.min(Math.max(xs[i], 40), W - 48), 18));
     const box = (x, y, w, h, fill, line) => { g.beginPath(); g.roundRect(x - w / 2, y - h / 2, w, h, 5); g.fillStyle = fill; g.fill(); g.strokeStyle = line; g.stroke(); };
     const dot = (x, y, r, fill) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = fill; g.fill(); };
     const size = Math.min(20, (H - 58) / Math.max(n, m) - 3);
-    g.strokeStyle = "#e3e7ed";
+    g.strokeStyle = "#dbe8ea";
     sim.streams.forEach((s, i) => { g.beginPath(); g.moveTo(xs[0], yy(i, n)); g.lineTo(xs[1], yy(i, n)); g.stroke(); });
     const travel = Math.min(.45, 3 / sim.p.cameraFps);
     sim.streams.forEach((s, i) => {
       const y = yy(i, n), job = s.job;
       if (job && job.live) {
         const k = sim.pods.indexOf(job.pod);
-        g.strokeStyle = job.started === null ? "#dfe3ea" : BLUE;
+        g.strokeStyle = job.started === null ? "#d3e2e4" : BLUE;
         g.beginPath(); g.moveTo(xs[1], y); g.lineTo(xs[2], yy(k, m)); g.stroke();
       }
       const next = sim.events.find(e => e.kind === "frame" && e.ref === s);     // frames due soon are drawn on their way in
-      for (let t = next.t; t < sim.t + travel; t += 1 / sim.p.cameraFps) dot(xs[1] - (xs[1] - xs[0]) * (t - sim.t) / travel, y, 3.2, "#8a94a3");
-      box(xs[0], y, size * 1.4, size, "#fff", "#aeb6c2");
-      box(xs[1], y, size * 1.4, size, s.pending ? "#cce3fd" : "#fff", s.pending ? BLUE : "#aeb6c2");
+      for (let t = next.t; t < sim.t + travel; t += 1 / sim.p.cameraFps) dot(xs[1] - (xs[1] - xs[0]) * (t - sim.t) / travel, y, 3.2, "#7b969c");
+      box(xs[0], y, size * 1.4, size, "#fff", "#9fb9bd");
+      box(xs[1], y, size * 1.4, size, s.pending ? "#b9e3df" : "#fff", s.pending ? BLUE : "#9fb9bd");
     });
     sim.pods.forEach((p, k) => {
       const y = yy(k, m), hgt = Math.min(26, size * 1.5), w = Math.min(74, W * .2);
-      box(xs[2], y, w, hgt, "#fff", p.job ? BLUE : "#aeb6c2");
-      if (p.job) { g.fillStyle = "#cce3fd"; g.beginPath(); g.roundRect(xs[2] - w / 2 + 2, y - hgt / 2 + 2, Math.max(0, (w - 4) * Math.min(1, (sim.t - p.job.started) / sim.p.inferS)), hgt - 4, 3); g.fill(); }
-      if (hgt > 15) { g.fillStyle = "#191919"; g.fillText(p.queue.length ? `${p.queue.length} waiting` : p.job ? "busy" : "idle", xs[2], y + 4.5); }
+      box(xs[2], y, w, hgt, "#fff", p.job ? BLUE : "#9fb9bd");
+      if (p.job) { g.fillStyle = "#b9e3df"; g.beginPath(); g.roundRect(xs[2] - w / 2 + 2, y - hgt / 2 + 2, Math.max(0, (w - 4) * Math.min(1, (sim.t - p.job.started) / sim.p.inferS)), hgt - 4, 3); g.fill(); }
+      if (hgt > 15) { g.fillStyle = "#0c2b33"; g.fillText(p.queue.length ? `${p.queue.length} waiting` : p.job ? "busy" : "idle", xs[2], y + 4.5); }
     });
   }
   function frame(now) {
@@ -202,10 +202,10 @@
         : `Correctly so: the best guess was “${best[0]}” at only ${pct(best[1])}. Sentinel's default minimum is 0.50.`);
     const list = $("kept"); list.replaceChildren();
     kept.forEach(c => {
-      const r = rect(c[2], { stroke: "#fff", "stroke-width": 3.6, "stroke-opacity": .75 }), q = rect(c[2], { stroke: BLUE, "stroke-width": 2 });
+      const r = rect(c[2], { stroke: "#fff", "stroke-width": 3.6, "stroke-opacity": .75 }), q = rect(c[2], { stroke: ACCENT, "stroke-width": 2 });
       const li = el("li", { tabindex: 0 }, null, list);
       el("span", {}, c[0], li); el("span", {}, null, li).append(el("div", { class: "bar", style: `width:${Math.max(2, c[1] * 100)}%` })); el("span", { class: "num" }, c[1].toFixed(2), li);
-      const on = () => { boxes.append(r, q); q.setAttribute("fill", "rgba(37,125,224,.28)"); q.setAttribute("stroke-width", 3); }, off = () => { q.setAttribute("fill", "none"); q.setAttribute("stroke-width", 2); };
+      const on = () => { boxes.append(r, q); q.setAttribute("fill", "rgba(184,50,122,.3)"); q.setAttribute("stroke-width", 3); }, off = () => { q.setAttribute("fill", "none"); q.setAttribute("stroke-width", 2); };
       li.onpointerenter = li.onfocus = on; li.onpointerleave = li.onblur = off;
     });
   }
@@ -235,26 +235,26 @@
   /* ---------- training curves ---------- */
   let metric = "loss", at = null;
   function curve() {
-    const s = $("curve"), W = s.clientWidth || 480, H = 270, L = 40, R = 14, T = 20, B = 40, tr = FT["train_" + metric], va = FT["val_" + metric], n = tr.length;
+    const s = $("curve"), W = s.clientWidth || 480, H = 220, L = 40, R = 14, T = 20, B = 40, tr = FT["train_" + metric], va = FT["val_" + metric], n = tr.length;
     $("curveTitle").textContent = metric === "loss" ? "Loss by epoch (lower is better)" : "Accuracy by epoch";
     s.replaceChildren(); s.setAttribute("viewBox", `0 0 ${W} ${H}`);
     const peak = Math.max(...tr, ...va), step = metric === "acc" ? .25 : peak > 2 ? 1 : .5, max = metric === "acc" ? 1 : Math.ceil(peak / step) * step;
     const x = i => L + (W - L - R) * i / (n - 1), y = v => T + (H - T - B) * (1 - v / max);
-    for (let i = 0; i * step <= max; i++) { const v = i * step; svg("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: i ? "#e7e9ed" : "#c2c2c2" }, s); svg("text", { x: L - 7, y: y(v) + 4, "text-anchor": "end" }, s, metric === "acc" ? pct(v) : +v.toFixed(2)); }
+    for (let i = 0; i * step <= max; i++) { const v = i * step; svg("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: i ? "#dbe8ea" : "#9fb9bd" }, s); svg("text", { x: L - 7, y: y(v) + 4, "text-anchor": "end" }, s, metric === "acc" ? pct(v) : +v.toFixed(2)); }
     [1, 10, 20, 30].forEach(e => svg("text", { x: x(e - 1), y: H - 22, "text-anchor": "middle" }, s, e));
     svg("text", { x: (L + W - R) / 2, y: H - 4, "text-anchor": "middle" }, s, "Epoch");
     const b = FT.best_epoch;
-    svg("line", { x1: x(b - 1), x2: x(b - 1), y1: T, y2: H - B, stroke: "#5c6169", "stroke-width": 1.5, "stroke-dasharray": "6 4" }, s);
+    svg("line", { x1: x(b - 1), x2: x(b - 1), y1: T, y2: H - B, stroke: "#48636b", "stroke-width": 1.5, "stroke-dasharray": "6 4" }, s);
     svg("text", { x: x(b - 1) + (b > n / 2 ? -7 : 7), y: T - 6, "text-anchor": b > n / 2 ? "end" : "start" }, s, `Saved model: epoch ${b}`);
-    [[tr, BLUE], [va, ORANGE]].forEach(([d, c]) => {
+    [[tr, BLUE], [va, ACCENT]].forEach(([d, c]) => {
       svg("polyline", { points: d.map((v, i) => `${x(i)},${y(v)}`).join(" "), fill: "none", stroke: c, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, s);
       svg("circle", { cx: x(n - 1), cy: y(d[n - 1]), r: 4, fill: c, stroke: "#fff", "stroke-width": 2 }, s);
     });
     const hover = svg("g", {}, s), f = v => (metric === "acc" ? pct(v) : v.toFixed(3));
     const read = i => {
       at = Math.max(0, Math.min(n - 1, i)); hover.replaceChildren();
-      svg("line", { x1: x(at), x2: x(at), y1: T, y2: H - B, stroke: "#8a94a3" }, hover);
-      [[tr, BLUE], [va, ORANGE]].forEach(([d, c]) => svg("circle", { cx: x(at), cy: y(d[at]), r: 4.5, fill: c, stroke: "#fff", "stroke-width": 2 }, hover));
+      svg("line", { x1: x(at), x2: x(at), y1: T, y2: H - B, stroke: "#7b969c" }, hover);
+      [[tr, BLUE], [va, ACCENT]].forEach(([d, c]) => svg("circle", { cx: x(at), cy: y(d[at]), r: 4.5, fill: c, stroke: "#fff", "stroke-width": 2 }, hover));
       const r = s.getBoundingClientRect(); showTip(r.left + x(at), r.top + 60, `Epoch ${at + 1}\nTraining ${f(tr[at])}\nValidation ${f(va[at])}`);
     };
     s.onpointermove = e => read(Math.round((e.clientX - s.getBoundingClientRect().left - L) / (W - L - R) * (n - 1)));
@@ -277,8 +277,8 @@
     el("span", {}, NAME[a], cm); const total = FT.test.filter(r => r[0] === a).length;
     CLS.forEach(p => {
       const n = FT.test.filter(r => r[0] === a && r[1] === p).length, k = n / total;
-      const shade = k > .6 ? "#1757ac" : k > .35 ? "#2370cd" : k > .15 ? "#9dc8f7" : "#e4f0fe";
-      const b = el("button", { type: "button", "aria-pressed": "false", "aria-label": `${n} of ${total} ${NAME[a]} photos classified as ${NAME[p]}`, style: `background:${shade};color:${k > .35 ? "#fff" : "#191919"}` }, n, cm);
+      const shade = k > .6 ? "#005955" : k > .35 ? "#147f7a" : k > .15 ? "#9fd6d1" : "#e0f2f0";
+      const b = el("button", { type: "button", "aria-pressed": "false", "aria-label": `${n} of ${total} ${NAME[a]} photos classified as ${NAME[p]}`, style: `background:${shade};color:${k > .35 ? "#fff" : "#0c2b33"}` }, n, cm);
       b.onclick = () => { const same = cell && cell[0] === a && cell[1] === p; cell = same ? null : [a, p]; cm.querySelectorAll("button").forEach(q => q.setAttribute("aria-pressed", q === b && !same)); test(); };
       b.onpointermove = e => showTip(e.clientX, e.clientY, `${n} of ${total} (${pct(k)})\nCorrect label: ${NAME[a]}\nModel's answer: ${NAME[p]}`); b.onpointerleave = hideTip;
     });
