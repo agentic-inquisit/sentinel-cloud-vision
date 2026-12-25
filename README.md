@@ -4,6 +4,8 @@
 
 **[Project site](https://agentic-inquisit.github.io/sentinel-cloud-vision/)**: interactive experiment results and an ingest simulation.
 
+<img width="250" height="357" alt="image" src="https://github.com/user-attachments/assets/33f79a13-39c6-4754-9a9f-059e638d4d95" />
+
 ### Recent update: experiments
 
 **Inside the detector, stage by stage.** We ran a bean-leaf photo (the
